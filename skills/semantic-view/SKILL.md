@@ -14,11 +14,50 @@ needed. Set explicit width and height. Wrap text yourself with `tspan`.
 Use static shapes, paths, groups, text and presentation attributes. No CSS,
 HTML, scripts, external resources or `href` links.
 
+For code walkthroughs, stack the label inside each clickable card: a
+monospace `filename:line` header, a thin horizontal divider, then the
+description. Use the basename from `data-file` and the actual `data-line`.
+Keep the full width for prose rather than squeezing it into a second column.
+
+For state machines, use matching rounded boxes for states and a thin,
+labelled outline for a group. Keep forward arrows vertical and route loops
+around the outside. Example: A → B → C → D → B, with A and B inside Setup.
+Copy the style, not the topology. Replace the example labels and anchors.
+
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" width="260" height="300" data-open="source">
-  <g data-file="src/service.cpp" data-line="42">
-    <rect x="6" y="6" width="248" height="54" rx="6" fill="#254562"/>
-    <text x="18" y="38" fill="white" font-size="14">Activate service</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="308"
+     font-family="sans-serif" font-size="14" text-anchor="middle"
+     fill="#254562" data-open="source">
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#8496aa"/>
+    </marker>
+  </defs>
+  <g>
+    <rect x="8" y="8" width="204" height="148" rx="10" fill="none" stroke="#8496aa"/>
+    <text x="24" y="28" text-anchor="start" font-size="12" fill="currentColor">Setup</text>
+    <g data-file="src/machine.cpp" data-line="12">
+      <rect x="24" y="40" width="172" height="40" rx="6"/>
+      <text x="110" y="65" fill="white">A</text>
+    </g>
+    <g data-file="src/machine.cpp" data-line="24">
+      <rect x="24" y="104" width="172" height="40" rx="6"/>
+      <text x="110" y="129" fill="white">B</text>
+    </g>
+  </g>
+  <g data-file="src/machine.cpp" data-line="36">
+    <rect x="24" y="184" width="172" height="40" rx="6"/>
+    <text x="110" y="209" fill="white">C</text>
+  </g>
+  <g data-file="src/machine.cpp" data-line="48">
+    <rect x="24" y="248" width="172" height="40" rx="6"/>
+    <text x="110" y="273" fill="white">D</text>
+  </g>
+  <g stroke="#8496aa" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
+    <path d="M110 80V104"/>
+    <path d="M110 144V184"/>
+    <path d="M110 224V248"/>
+    <path d="M196 268H240V124H196"/>
   </g>
 </svg>
 ```
