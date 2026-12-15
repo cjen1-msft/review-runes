@@ -64,9 +64,22 @@ Copy the style, not the topology. Replace the example labels and anchors.
 
 Put `data-file` (workspace-relative) and `data-line` (one-based) on a group
 so the full shape is clickable. Set `data-open` on the root; the nearest
-override wins. `source` opens the file. `review` opens Review Staging's
-remaining diff; use it only for files in the active review. Both target
-the new side's line numbers. Neither marks changes reviewed.
+override wins. Default to `data-open="source"` for ordinary walkthroughs.
+
+**To start Review Staging** (e.g. `/sem-review review this branch against
+origin/main`), use the Git worktree root as the first trusted VS Code folder.
+Check the requested base resolves locally. Save `.vscode/review.json` there
+with `{"base":"origin/main"}`, substituting the requested base. Reuse matching
+config; don't replace a different base without confirmation. Keep it unstaged.
+Saving triggers the Review group in Source Control; removing the file stops it.
+
+Use `data-open="review"` for changed files in the active review
+(`git diff --no-renames --name-only <base>...HEAD`). Anchor to committed HEAD
+lines, not local edits. Use `source` for context. Opening a diff never marks
+it reviewed. In the right pane, Ctrl+Alt+R marks a hunk or selected lines
+in Unreviewed and reopens them in Reviewed. Use Source Control for whole files.
+Progress follows new commits on the same branch and base ref. If Git
+auto-refresh is unavailable, resave the config or reload the window.
 
 **One destination per file per diagram.** Different files can use different
 modes. Every occurrence of the same file, including context links, must

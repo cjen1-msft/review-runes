@@ -1,7 +1,8 @@
 {
-  "name":"review-staging","publisher":"local","version":"0.0.4",
+  "name":"review-staging","publisher":"local","version":"0.1.0",
   "enabledApiProposals":["contribDiffEditorGutterToolBarMenus"],
-  "displayName":"Review Staging (#9001)",
+  "displayName":"Review Staging",
+  "capabilities":{"untrustedWorkspaces":{"supported":false}},
   "engines":{"vscode":"^1.110.0"},
   "main":"./extension.js","extensionKind":["workspace"],
   "activationEvents":["onStartupFinished"],
