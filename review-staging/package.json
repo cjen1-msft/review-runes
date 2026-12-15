@@ -1,0 +1,44 @@
+{
+  "name":"review-staging","publisher":"local","version":"0.0.3",
+  "enabledApiProposals":["contribDiffEditorGutterToolBarMenus"],
+  "displayName":"Review Staging (#9001)",
+  "engines":{"vscode":"^1.110.0"},
+  "main":"./extension.js","extensionKind":["workspace"],
+  "activationEvents":["onStartupFinished"],
+  "contributes":{
+    "keybindings":[{"command":"rs9001.range","key":"ctrl+alt+r","when":"editorTextFocus && resourceScheme == rs9001right"}],
+    "commands":[
+      {"command":"rs9001.range","title":"Review: Toggle Hunk or Selected Lines","icon":"$(check)"},
+      {"command":"rs9001.open","title":"Review: Open Remaining Diff"},
+      {"command":"rs9001.mark","title":"Mark Reviewed","icon":"$(check)"},
+      {"command":"rs9001.undo","title":"Reopen for Review","icon":"$(discard)"}
+    ],
+    "menus":{
+      "commandPalette":[
+        {"command":"rs9001.range","when":"resourceScheme == rs9001right"},
+        {"command":"rs9001.open","when":"rs9001.active"},
+        {"command":"rs9001.mark","when":"false"},
+        {"command":"rs9001.undo","when":"false"}
+      ],
+      "editor/context":[{"command":"rs9001.open","when":"rs9001.active && resourceScheme == file"}],
+      "scm/resourceState/context":[
+        {"command":"rs9001.mark","when":"scmProvider == rs9001 && scmResourceGroup == remaining","group":"inline"},
+        {"command":"rs9001.undo","when":"scmProvider == rs9001 && scmResourceGroup == reviewed","group":"inline"}
+      ],
+      "diffEditor/gutter/hunk":[
+        {"command":"rs9001.mark","when":"diffEditorOriginalUri =~ /^rs9001left:.*remaining$/","group":"primary"},
+        {"command":"rs9001.undo","when":"diffEditorOriginalUri =~ /^rs9001left:.*reviewed$/","group":"primary"}
+      ],
+      "diffEditor/gutter/selection":[
+        {"command":"rs9001.mark","when":"diffEditorOriginalUri =~ /^rs9001left:.*remaining$/","group":"primary"},
+        {"command":"rs9001.undo","when":"diffEditorOriginalUri =~ /^rs9001left:.*reviewed$/","group":"primary"}
+      ],
+      "editor/lineNumber/context":[
+        {"command":"rs9001.range","when":"resourceScheme == rs9001right","group":"navigation"}
+      ],
+      "editor/title":[
+        {"command":"rs9001.range","when":"resourceScheme == rs9001right","group":"navigation"}
+      ]
+    }
+  }
+}
