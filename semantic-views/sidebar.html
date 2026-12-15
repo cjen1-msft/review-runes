@@ -17,6 +17,12 @@ span{margin-bottom:0}
 .flow button+button{position:relative;margin-top:28px}
 .flow .edge{text-align:center;border-color:transparent;color:var(--vscode-textLink-foreground);padding:2px}
 .list button{border-width:0 0 1px;border-radius:0}
+body{margin:0;height:100vh;box-sizing:border-box;display:flex;flex-direction:column}
+main{overflow:auto;flex:1}
+svg{display:block;max-width:none}
+svg [data-file]{cursor:pointer}
+svg [data-file]:is(:hover,:focus-visible,[aria-current]){outline:2px solid var(--vscode-focusBorder,#58a6ff);outline-offset:2px}
+p:empty{display:none}
 </style>
 <header><select aria-label="Walkthrough"></select></header>
 <p></p><main></main>
@@ -25,6 +31,47 @@ const api = acquireVsCodeApi();
 const select = document.querySelector('select');
 const main = document.querySelector('main');
 let views;
+function diagram(xml,view,step) {
+  const svg = new DOMParser().parseFromString(xml,'image/svg+xml').documentElement;
+  const ns = 'http://www.w3.org/2000/svg';
+  if (svg.localName !== 'svg' || svg.namespaceURI !== ns) {
+    main.textContent = 'Invalid SVG. Check the XML and SVG namespace.';
+    return;
+  }
+  const tags = new Set('svg g title desc defs marker path rect circle ellipse line polyline polygon text tspan linearGradient radialGradient stop clipPath mask pattern'.split(' '));
+  for (const node of [svg,...svg.querySelectorAll('*')]) {
+    if (node.namespaceURI !== ns || !tags.has(node.localName)) {
+      node.remove();
+      continue;
+    }
+    for (const attr of [...node.attributes]) {
+      if (attr.namespaceURI || /^(on|href|style|tabindex|autofocus)/i.test(attr.name))
+        node.removeAttributeNode(attr);
+    }
+  }
+  if (!svg.hasAttribute('width') && svg.viewBox.baseVal.width)
+    svg.setAttribute('width',svg.viewBox.baseVal.width);
+  svg.querySelectorAll('[data-file]').forEach((node,i) => {
+    const target = {file:node.dataset.file,line:Number(node.dataset.line ?? 1),
+      open:node.closest('[data-open]')?.dataset.open ?? 'source'};
+    const title = document.createElementNS(ns,'title');
+    title.textContent = `${target.open} · ${target.file}:${target.line}`;
+    node.prepend(title);
+    node.setAttribute('tabindex','0');
+    node.setAttribute('role','link');
+    if (step === i) node.setAttribute('aria-current','step');
+    function jump(event) {
+      event.stopPropagation();
+      svg.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      node.setAttribute('aria-current','step');
+      api.setState({title:views[view].title,step:i});
+      api.postMessage({view,target});
+    }
+    node.addEventListener('click',jump);
+    node.addEventListener('keydown',e=>{if(e.key==='Enter') jump(e)});
+  });
+  main.append(svg);
+}
 function draw(step) {
   const view = select.selectedIndex;
   const current = views[view];
@@ -32,6 +79,7 @@ function draw(step) {
   document.querySelector('p').textContent = current.summary || '';
   main.className = current.layout === 'list' ? 'list' : 'flow';
   main.replaceChildren();
+  if (current.svg !== undefined) return diagram(current.svg,view,step);
   current.steps.forEach((s,i) => {
     const button = document.createElement('button');
     if (i === step) button.setAttribute('aria-current','step');
@@ -52,7 +100,7 @@ function draw(step) {
     main.append(button);
   });
 }
-select.onchange = () => {draw(); window.scrollTo(0,0)};
+select.onchange = () => {draw(); main.scrollTo(0,0)};
 window.onmessage = ({data}) => {
   select.replaceChildren();
   main.replaceChildren();

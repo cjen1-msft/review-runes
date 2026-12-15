@@ -1,7 +1,7 @@
 {
   "name":"semantic-views",
   "publisher":"local",
-  "version":"0.0.1",
+  "version":"0.0.2",
   "displayName":"Semantic Views",
   "engines":{"vscode":"^1.110.0"},
   "main":"./extension.js",

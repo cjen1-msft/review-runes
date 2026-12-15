@@ -36,11 +36,12 @@ exports.activate = async context => {
   function register(name,run) {
     context.subscriptions.push(v.commands.registerCommand('rs9001.'+name,run));
   }
-  register('open',(uri = v.window.activeTextEditor?.document.uri, group = 'remaining') => {
+  register('open',(uri = v.window.activeTextEditor?.document.uri, group = 'remaining', line) => {
     if (!uri || !r.allowed.has(relative(uri))) return v.window.showInformationMessage('Choose a file changed by #9001.');
     const original = left(relative(uri),group);
     const label = group === 'remaining' ? 'Unreviewed' : 'Reviewed (reverse diff)';
-    return v.commands.executeCommand('vscode.diff',original,original.with({scheme:'rs9001right'}),`${path.basename(uri.path)} - ${label}`);
+    const options = line ? {selection:new v.Range(line-1,0,line-1,0),preview:true} : {};
+    return v.commands.executeCommand('vscode.diff',original,original.with({scheme:'rs9001right'}),`${path.basename(uri.path)} - ${label}`,options);
   });
   register('range',arg => {
     const editor = v.window.activeTextEditor;

@@ -1,5 +1,5 @@
 {
-  "name":"review-staging","publisher":"local","version":"0.0.3",
+  "name":"review-staging","publisher":"local","version":"0.0.4",
   "enabledApiProposals":["contribDiffEditorGutterToolBarMenus"],
   "displayName":"Review Staging (#9001)",
   "engines":{"vscode":"^1.110.0"},
