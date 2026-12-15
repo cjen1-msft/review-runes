@@ -1,44 +1,35 @@
 # Semantic Views
 
-Open **Semantic Views** in the Activity Bar. Save a diagram as
-`.vscode/semantic-views/Activation.svg` in the first workspace folder.
-The filename becomes the selector label. Changes refresh on save.
+1. In the first folder of your VS Code workspace, create `.vscode/semantic-views/`.
+2. Save the example below as `.vscode/semantic-views/Example.svg`.
+3. Open **Semantic Views** in the Activity Bar and select **Example**.
 
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="90" data-open="review">
-  <g data-file="src/service.cpp" data-line="42">
-    <rect x="5" y="5" width="280" height="36" rx="6" fill="#254562"/>
-    <text x="15" y="28" fill="white">Activate service</text>
-  </g>
-  <text x="15" y="70" fill="currentColor" data-open="source"
-        data-file="src/service.h" data-line="12">See declaration</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60">
+  <rect x="5" y="5" width="190" height="50" rx="6" fill="#254562"/>
+  <text x="20" y="35" fill="white">Hello, SVG</text>
 </svg>
 ```
 
-Click or press Enter on a `data-file` element. `data-line` defaults to 1.
-`data-open` inherits from the nearest ancestor and defaults to `source`.
-`review` opens Review Staging's remaining diff at the target line (currently
-for #9001). Neither action marks anything reviewed. Use static SVG shapes,
-text and presentation attributes, not scripts, CSS, external links or HTML.
-The viewer scrolls in both directions at the diagram's natural size.
+Each `.svg` file directly in that directory appears under its filename without
+the extension. The sidebar refreshes on save. Scroll horizontally or vertically
+to see diagrams larger than the sidebar.
 
-Existing `.vscode/semantic-views.json` walkthroughs also support `"open": "review"`
-or `"open": "source"` on each view or individual step.
+## Supported SVG
 
-```json
-[
-  {
-    "title": "Opening a walkthrough",
-    "summary": "Where does the sidebar get its data?",
-    "layout": "flow",
-    "steps": [
-      {"label": "Register the sidebar", "file": "semantic-views/extension.js", "line": 6},
-      {"label": "Watch for changes", "edge": true, "file": "semantic-views/extension.js", "line": 15}
-    ]
-  }
-]
-```
+Use valid XML with the SVG namespace shown above. The viewer supports:
 
-Use workspace-relative paths and one-based lines. `note` adds an explanation
-to a step. The default `flow` displays a linear diagram with optional clickable
-transitions (`edge: true`). Use `list` for independent reading points.
+- Structure: `svg`, `g`, `title`, `desc`, `defs`
+- Shapes and text: `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `tspan`
+- Graphics: `marker`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `pattern`
+
+Use presentation attributes such as `fill`, `stroke` and `font-size`.
+The viewer removes unsupported elements and their contents, including
+`style`, `script`, `foreignObject`, `image` and `use`. It also strips
+inline styles, event handlers and `href` attributes.
+
+## Optional file links
+
+Add `data-file="README.md" data-line="3"` to a shape, text element or group.
+Use a path relative to the first workspace folder. Line numbers start at 1
+and default to 1. Click the element or focus it and press Enter to open the file.
