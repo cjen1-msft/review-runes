@@ -9,7 +9,7 @@ keeping track of what you still need to review.
   reviewed without touching your Git staging area. The prototype is currently
   tied to [CCF #9001](https://github.com/microsoft/CCF/pull/9001).
 
-The [Semantic View skill](skills/semantic-view/SKILL.md) shows agents how to
+The [sem-review skill](skills/sem-review/SKILL.md) shows agents how to
 create diagrams in `.vscode/semantic-views/`. Following a link never marks
 code as reviewed.
 

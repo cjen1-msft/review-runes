@@ -1,5 +1,5 @@
 ---
-name: semantic-view
+name: sem-review
 description: Create or update a clickable SVG in the VS Code Semantic Views sidebar. Use when asked to render a semantic view or wire a diagram to code.
 ---
 
