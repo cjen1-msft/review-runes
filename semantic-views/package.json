@@ -1,0 +1,13 @@
+{
+  "name":"semantic-views",
+  "publisher":"local",
+  "version":"0.0.1",
+  "displayName":"Semantic Views",
+  "engines":{"vscode":"^1.110.0"},
+  "main":"./extension.js",
+  "extensionKind":["workspace"],
+  "contributes":{
+    "viewsContainers":{"activitybar":[{"id":"semanticViews","title":"Semantic Views","icon":"graph.svg"}]},
+    "views":{"semanticViews":[{"id":"semanticViews.map","name":"Walkthrough","type":"webview"}]}
+  }
+}
