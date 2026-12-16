@@ -205,7 +205,7 @@ function repaint() {
 
 function viewer(id) {
   const code = new CodeView({
-    diffStyle:'unified',diffIndicators:'classic',overflow:'scroll',stickyHeaders:true,
+    diffStyle:'unified',diffIndicators:'classic',overflow:'wrap',stickyHeaders:true,
     disableFileHeader:id === 'detail',enableLineSelection:true,hunkSeparators:'line-info',
     expandUnchanged:true,lineDiffType:'none',tokenizeMaxLineLength:0,
     parseDiffOptions:{disableLineMatching:true},

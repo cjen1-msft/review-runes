@@ -165,14 +165,14 @@ async function check() {
     await page.evaluate(()=>document.fonts.ready);
     const wide = await long.evaluate(line=>{
       const scroller = line.closest('code');
-      scroller.scrollLeft = scroller.scrollWidth;
       const metrics = document.createElement('canvas').getContext('2d');
       metrics.font = getComputedStyle(line).font;
-      return {tail:line.textContent.slice(-4),scroll:scroller.scrollLeft,
+      return {tail:line.textContent.slice(-4),fits:scroller.scrollWidth <= scroller.clientWidth,
+        wrapped:line.clientHeight > parseFloat(getComputedStyle(line).lineHeight),
         mono:metrics.measureText('WW').width === metrics.measureText('ii').width};
     });
     assert.equal(wide.tail,'TAIL');
-    assert.ok(wide.scroll > 0 && wide.mono);
+    assert.ok(wide.fits && wide.wrapped && wide.mono);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
     assert.ok(await page.locator('#code [data-line]').count() < 3000);
     const other = review(cwd,'main');
