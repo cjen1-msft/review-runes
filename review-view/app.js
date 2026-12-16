@@ -1,5 +1,5 @@
 import {CodeView,hydratePartialDiff,parsePatchFiles} from '@pierre/diffs';
-import {blocks,project,actionFor} from './changes.mjs';
+import {blocks,project,actionFor,selectionFor} from './changes.mjs';
 import {listFiles} from './tree.js';
 
 const el = id => document.getElementById(id);
@@ -104,7 +104,7 @@ function progress(file,partial) {
 function selected() {
   const selection = current().getSelectedLines();
   if (!selection || busy) return;
-  return actionFor(parts(selection.id),selection.range);
+  return selectionFor(parts(selection.id),selection.range);
 }
 
 function parts(file) {
@@ -139,13 +139,14 @@ function gutter(getLine,{item}) {
 }
 
 function gutterAction(file,line) {
-  if (!line || busy) return;
+  if (busy) return;
   const selection = current().getSelectedLines();
   if (selection?.id === file) {
     const action = selected();
     if (action) return {...action,scope:action.change.deletions && action.change.additions ? 'change' : 'lines'};
     return;
   }
+  if (!line) return;
   const action = actionFor(parts(file),{start:line.lineNumber,end:line.lineNumber,side:line.side});
   if (action) return {...action,scope:'change'};
 }
@@ -206,8 +207,8 @@ function viewer(id) {
     },
     unsafeCSS:`[data-column-number]{min-width:calc(5ch + 24px)}
       [data-gutter-utility-slot]{left:0!important;right:auto!important;width:20px!important}
-      [data-column-number][data-done]{box-shadow:inset 4px 0 #299662}
-      [data-column-number][data-done]::before{content:'✓';position:absolute;left:6px;color:#299662}
+      [data-column-number][data-done]::before{content:'✓';position:absolute;inset:0 auto 0 0;
+        width:20px;display:grid;place-items:center;font:bold 14px/1 system-ui;color:light-dark(#166534,#86efac)}
       [data-column-number][data-linked]{background:#235f9b;color:white}
       [data-line][data-linked]{box-shadow:inset 0 0 0 1px #408bd0;background-color:#408bd01c}`
   });

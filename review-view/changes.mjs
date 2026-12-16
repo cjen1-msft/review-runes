@@ -64,6 +64,34 @@ export function project(full,partial) {
   if (index === display.length) return display;
 }
 
+// In unified order, each change has deletion rows followed by addition rows.
+// Context on either side may be selected, but never combine separate actions.
+export function selectionFor(parts,{start,end,side,endSide=side}) {
+  if (!parts || !side) return;
+  let action;
+  for (const part of parts) {
+    const {oldIndex,newIndex,deletions,additions} = part;
+    const position = (line,column) => {
+      if (column === 'deletions') {
+        const n = line-oldIndex;
+        return n > deletions ? n+additions : n;
+      }
+      const n = line-newIndex;
+      return n > 0 ? n+deletions : n;
+    };
+    const a = position(start,side), b = position(end,endSide);
+    const first = Math.max(1,Math.min(a,b));
+    const last = Math.min(deletions+additions,Math.max(a,b));
+    if (first > last) continue;
+    if (action) return;
+    const offset = deletions ? oldIndex : newIndex;
+    action = actionFor([part],{side:deletions ? 'deletions' : 'additions',
+      start:offset+(deletions && additions ? 1 : first),
+      end:offset+(deletions && additions ? deletions : last)});
+  }
+  return action;
+}
+
 export function actionFor(parts,range) {
   const {side,endSide,start,end} = range;
   if (!side || (endSide && side !== endSide)) return;

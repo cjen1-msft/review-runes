@@ -100,7 +100,17 @@ async function check() {
     await save(sample.locator('.gutter[aria-label="Reopen line"]'));
     assert.equal(marks(),original.join(''));
 
-    await row(14).hover();
+    const drag = async (start,end) => {
+      const from = await start.boundingBox();
+      const to = await end.boundingBox();
+      await page.mouse.move(from.x+30,from.y+6);
+      await page.mouse.down();
+      await page.mouse.move(to.x+30,to.y+6,{steps:3});
+      await page.mouse.up();
+    };
+    await drag(sample.locator('[data-column-number="12"]:not([data-line-type="change-deletion"])'),
+      sample.locator('[data-column-number="16"]'));
+    await page.mouse.move(100,100);
     assert.ok(await page.locator('#lines').isHidden());
     await save(sample.getByRole('button',{name:'Review change'}));
     assert.equal(await row(14).textContent(),'new A');
@@ -111,12 +121,7 @@ async function check() {
     await save(page.locator('#lines'));
     replaced.splice(20,1);
     assert.equal(marks(),replaced.join(''));
-    const from = await gutter(2,'addition').boundingBox();
-    const to = await gutter(3,'addition').boundingBox();
-    await page.mouse.move(from.x+30,from.y+6);
-    await page.mouse.down();
-    await page.mouse.move(to.x+30,to.y+6,{steps:3});
-    await page.mouse.up();
+    await drag(gutter(2,'addition'),gutter(3,'addition'));
     await save(page.locator('#lines').filter({hasText:'Review selection'}));
     replaced.splice(1,0,...added.slice(0,2));
     assert.equal(marks(),replaced.join(''));
