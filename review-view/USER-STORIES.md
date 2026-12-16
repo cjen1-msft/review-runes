@@ -6,6 +6,8 @@ decides what counts as read.
 
 ### Arrange my workspace
 
+**Diagrams** and **Files** share the left pane, with **Diagrams** selected
+even when empty. The diff opens on the right.
 I can drag **Diagrams**, **Files** or the current filename onto another
 tab strip to group them, or to a pane edge to split horizontally or
 vertically. I drag the divider to resize. Opening a file reuses the

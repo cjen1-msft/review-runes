@@ -48,11 +48,10 @@ const dock = createDockview(document.querySelector('main'),{
   }
 });
 dark.onchange = ()=>dock.updateOptions({theme:theme()});
-const compact = matchMedia('(max-width:720px)').matches;
 const diffPanel = dock.addPanel({id:'diff',component:'diff',title:'Diff'});
 const diagrams = dock.addPanel({id:'diagrams',component:'diagrams',title:'Diagrams',
-  position:{referencePanel:diffPanel,direction:compact?'within':'left'},initialWidth:296});
-const filePanel = dock.addPanel({id:'files',component:'files',title:'Files',
+  position:{referencePanel:diffPanel,direction:'left'},initialWidth:Math.min(296,Math.floor(innerWidth/2))});
+dock.addPanel({id:'files',component:'files',title:'Files',
   position:{referencePanel:diagrams,direction:'within'},inactive:true});
 let path = '';
 let layout;
@@ -370,7 +369,6 @@ async function mark(file,action) {
 
 async function refresh(message) {
   if (busy) return;
-  const initial = !state;
   pending?.abort();
   lock(true);
   notice('Refreshing...');
@@ -383,7 +381,6 @@ async function refresh(message) {
     state = snapshot;
     el('revision').textContent = `${state.ref} ... ${state.head.slice(0,8)}`;
     maps = views;
-    if (!maps.length && (initial || diagrams.api.isVisible)) filePanel.api.setActive();
     if (!map.hasAttribute('src')) map.src = 'map';
     else sendMaps();
     const partial = new Map(data.progress);
