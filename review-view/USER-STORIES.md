@@ -43,12 +43,18 @@ digraph {
 }
 ```
 
-For a behaviour comparison, use one node per row without edges or groups.
-Click either side to open the change at the indicated HEAD line.
+For independent comparisons, use paired nodes without edges for a table.
+Add edges to draw two graphs instead. Shared edges appear in both columns;
+use `side=before` or `side=after` for a branch or loop unique to one.
+Omit the corresponding text for a state that doesn't exist on one side.
+Click either side to open the indicated HEAD line.
 
 ```dot
 digraph {
-  busy [before="Busy: reject request" after="Busy: queue request" file="src/start.cpp" line=42]
+  send [before="Send once" after="Send" file="src/start.cpp" line=12]
+  busy [before="Give up" after="Wait" file="src/start.cpp" line=42]
+  send -> busy [label="Busy"]
+  busy -> send [side=after label="Retry"]
 }
 ```
 

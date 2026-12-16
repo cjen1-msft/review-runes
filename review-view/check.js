@@ -50,6 +50,14 @@ async function check() {
     write('.vscode/semantic-views/Zpair.dot',`digraph {
       a [before="Old A" after="New A" file="${file}" line=14]
     }`);
+    write('.vscode/semantic-views/Zloop.dot',`digraph {
+      a [before="Old A" after="New A" file="${file}" line=2]
+      b [before="Stop" after="Pause" file="${file}" line=14]
+      c [after="Resume" file="${file}" line=2]
+      a -> b
+      b -> b [side=before label="Stay"]
+      b -> c -> a [side=after label="Retry"]
+    }`);
     server = await start(cwd,'main');
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     const page = await browser.newPage({viewport:{width:1050,height:700}});
@@ -92,6 +100,18 @@ async function check() {
     assert.deepEqual(await pair.locator('span').allTextContents(),['Old A','New A']);
     await pair.click();
     await sample.locator('[data-linked][data-line="14"]').waitFor();
+    await map.locator('select').selectOption({label:'Zloop.dot'});
+    const graphs = map.locator('.graphs svg');
+    await graphs.last().locator('.node').first().waitFor();
+    assert.deepEqual(await graphs.first().locator('.edge text').allTextContents(),['Stay']);
+    assert.deepEqual(await graphs.last().locator('.edge text').allTextContents(),['Retry','Retry']);
+    assert.equal(await graphs.first().locator('.node').count(),2);
+    assert.equal(await graphs.last().locator('.edge').count(),3);
+    await graphs.first().getByText('Old A').click();
+    await sample.locator('[data-linked][data-line="2"]').waitFor();
+    await graphs.last().getByText('Pause').click();
+    await sample.locator('[data-linked][data-line="14"]').waitFor();
+    assert.equal(await graphs.locator('[aria-current]').count(),1);
     await map.locator('select').selectOption({label:'Walk'});
     assert.equal(await page.locator('#code diffs-container').count(),1);
     assert.equal(await sample.locator('[data-expand-button]').count(),0);

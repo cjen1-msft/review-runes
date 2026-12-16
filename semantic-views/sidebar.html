@@ -17,6 +17,11 @@ svg [data-file]:is(:hover,:focus-visible,[aria-current]){outline:2px solid var(-
 svg.dot{margin:auto;height:auto;max-width:100%}
 .dot text{fill:CanvasText;font-family:Arial,sans-serif}
 .dot .node text{font-size:13px}
+.dot .edge text{font-size:11px}
+.graphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-items:start}
+.graphs svg.dot{margin:0 auto}
+.graphs svg:first-child .node path{fill:light-dark(#ffebe9,#462225)}
+.graphs svg:last-child .node path{fill:light-dark(#dafbe1,#143825)}
 .dot .cluster text{font-size:12px;paint-order:stroke;stroke:Canvas;stroke-width:4px}
 .dot .cluster path,.dot .edge path,.dot .edge polygon{stroke:#8595aa}
 .dot .edge polygon{fill:#8595aa}
@@ -66,13 +71,20 @@ function draw(step) {
   }
   display(current);
 }
-function compare(rows) {
+function compare({rows,columns}) {
   const {title,step} = api.getState();
   main.replaceChildren();
   const header = document.createElement('div');
   header.className = 'pair';
   header.innerHTML = '<b>Before</b><b>After</b>';
   main.append(header);
+  if (columns) {
+    const graphs = document.createElement('div');
+    graphs.className = 'graphs';
+    main.append(graphs);
+    for (const column of columns) graphs.append(diagramSVG(column));
+    return;
+  }
   rows.forEach(({before,after,file,line},i)=>{
     const row = document.createElement('button');
     row.className = 'pair';
@@ -97,13 +109,15 @@ function compare(rows) {
   });
 }
 function display(result) {
-  if (result.rows) return compare(result.rows);
+  if (result.rows || result.columns) return compare(result);
+  main.replaceChildren(diagramSVG(result));
+}
+function diagramSVG(result) {
   const {title:diagram,step} = api.getState();
   const svg = new DOMParser().parseFromString(result.svg,'image/svg+xml').documentElement;
   const ns = 'http://www.w3.org/2000/svg';
   if (svg.localName !== 'svg' || svg.namespaceURI !== ns) {
-    main.textContent = 'Invalid SVG. Check the XML and SVG namespace.';
-    return;
+    return 'Invalid SVG. Check the XML and SVG namespace.';
   }
   const tags = new Set('svg g title desc defs marker path rect circle ellipse line polyline polygon text tspan linearGradient radialGradient stop clipPath mask pattern'.split(' '));
   for (const node of [svg,...svg.querySelectorAll('*')]) {
@@ -151,7 +165,7 @@ function display(result) {
     if (step === key) node.setAttribute('aria-current','step');
     function jump(event) {
       event.stopPropagation();
-      svg.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      main.querySelector('[aria-current]')?.removeAttribute('aria-current');
       node.setAttribute('aria-current','step');
       api.setState({title:diagram,step:key});
       api.postMessage({target});
@@ -159,7 +173,7 @@ function display(result) {
     node.addEventListener('click',jump);
     node.addEventListener('keydown',e=>{if(e.key==='Enter') jump(e)});
   });
-  main.replaceChildren(svg);
+  return svg;
 }
 select.onchange = () => {draw(); main.scrollTo(0,0)};
 window.onmessage = ({data}) => {
