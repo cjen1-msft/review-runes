@@ -22,6 +22,11 @@ deletions and my position. I can click or drag to move without marking anything.
 
 ### Explore a diagram
 
+I ask "Can you show me how activation works?" without naming a tool.
+The agent creates a clickable diagram, starts or reuses the viewer and
+returns a link with a short explanation and a first click. If I'm already
+reading the diff, the diagram appears without disturbing my review.
+
 I can collapse a phase by clicking its heading, expand it again, or resize
 the pane to reflow a DOT diagram. These actions leave
 the diff alone. I can still choose a hand-drawn SVG in the same selector.
