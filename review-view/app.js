@@ -19,6 +19,7 @@ function notice(text = '',error = false) {
 
 async function request(route,options) {
   const response = await fetch(route,options);
+  if (response.status === 304) return;
   const value = await response.json();
   if (!response.ok) throw Object.assign(Error(value.error),{status:response.status});
   if (response.headers.has('ETag')) value.etag = response.headers.get('ETag');
@@ -58,6 +59,21 @@ let layout;
 function sendMaps() {
   map.contentWindow.postMessage({views:maps},'*');
 }
+async function pollDiagrams() {
+  const previous = maps;
+  try {
+    if (!previous || document.hidden || busy) return;
+    const views = await request('diagrams',{headers:{'If-None-Match':previous.etag}});
+    if (!views || previous !== maps) return;
+    maps = views;
+    sendMaps();
+  } catch (error) {
+    console.error('Diagram reload failed:',error);
+  } finally {
+    setTimeout(pollDiagrams,1000);
+  }
+}
+pollDiagrams();
 window.addEventListener('message',({source,data}) => {
   if (source !== map.contentWindow) return;
   if (data === 'ready') return sendMaps();

@@ -35,8 +35,8 @@ diff, hover a change for its gutter checkmark or click or drag line numbers firs
 to review just those lines. [Browser review stories](review-view/USER-STORIES.md)
 cover navigation, partial review and reopening.
 
-Diagram links can also open read-only source at HEAD. Refresh picks up new commits,
-diagrams and marks from other windows without replaying stale selections.
+Diagram links can also open read-only source at HEAD. Diagrams reload on save.
+Refresh picks up new commits and marks from other windows without replaying stale selections.
 
 For the Git and browser checks, run `npm test` in `review-view` after
 `npx playwright install chromium` or with `CHROMIUM_PATH` set to a local

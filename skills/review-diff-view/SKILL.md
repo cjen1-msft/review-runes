@@ -4,4 +4,4 @@ description: Open a diff.
 ---
 
 In the checkout run `bash <skill-dir>/open [base-ref]`. Share the URL.
-Refresh reloads diagrams. Never mark reviews.
+Diagrams hot-reload. Never mark reviews.

@@ -28,4 +28,4 @@ Choose useful views. One `digraph { ... }` per file:
 
 Use short prose, not symbol names. Pick exact one-based statements with
 `git grep -n ... HEAD -- <files>`; never link punctuation, comments or
-nearby declarations. Share the URL and first click. Refresh loads new views.
+nearby declarations. Share the URL and first click.

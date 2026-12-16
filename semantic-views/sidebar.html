@@ -183,6 +183,7 @@ window.onmessage = ({data}) => {
     else display(data.graph);
     return;
   }
+  const previous = views?.[select.selectedIndex];
   select.replaceChildren();
   if (data.error) {
     main.textContent = data.error;
@@ -198,6 +199,8 @@ window.onmessage = ({data}) => {
   views.forEach(v => select.add(new Option(v.title)));
   const index = views.findIndex(v => v.title === state?.title);
   select.selectedIndex = Math.max(0,index);
+  if (index >= 0 && previous?.title === state.title &&
+      previous.dot === views[index].dot && previous.svg === views[index].svg) return;
   draw(index < 0 ? undefined : state.step);
 };
 api.postMessage('ready');

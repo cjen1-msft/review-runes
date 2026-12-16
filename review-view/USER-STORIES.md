@@ -27,7 +27,7 @@ the pane to reflow a DOT diagram. These actions leave
 the diff alone. I can still choose a hand-drawn SVG in the same selector.
 
 For browser walkthroughs, save `.dot` files beside SVGs in
-`.vscode/semantic-views/` and click **Refresh**. Use `label` for text,
+`.vscode/semantic-views/`. Changes appear automatically. Use `label` for text,
 `file` and one-based `line` for links, and `open="source"` for context
 instead of the default diff. Use separate, non-nested `cluster_` subgraphs
 for collapsible phases. Review Runes supplies the styling.

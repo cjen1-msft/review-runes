@@ -1,5 +1,5 @@
 const {createServer} = require('node:http');
-const {randomUUID} = require('node:crypto');
+const {randomUUID,createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {build} = require('esbuild');
@@ -92,7 +92,13 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
     res.setHeader('Content-Type','application/json');
     const send = (status,value) => res.writeHead(status).end(JSON.stringify(value));
     try {
-      if (req.method === 'GET' && route === 'diagrams') return send(200,diagrams(cwd));
+      if (req.method === 'GET' && route === 'diagrams') {
+        const body = JSON.stringify(diagrams(cwd));
+        const etag = `"${createHash('sha256').update(body).digest('hex')}"`;
+        res.setHeader('ETag',etag);
+        if (req.headers['if-none-match'] === etag) return res.writeHead(304).end();
+        return res.end(body);
+      }
       const r = review(cwd,base);
       if (!r) return send(409,{error:'The review was closed.'});
       if (req.method === 'GET' && route === 'review') {
