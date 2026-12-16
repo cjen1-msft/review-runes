@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root=$(git rev-parse --show-toplevel)
+src=$(dirname "$(realpath "$0")")/../..
+base=${1:-}
+if [[ -z $base && ! -f $root/.vscode/review.json ]]; then
+  base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)
+fi
+if [[ -n $base ]]; then
+  git rev-parse --verify --end-of-options "$base^{commit}" >/dev/null
+fi
+cd "$src"
+key=$(printf '%s\0' "$root" "$base" | sha256sum | cut -c1-20)
+name=review-runes-$key
+state=${XDG_STATE_HOME:-$HOME/.local/state}/review-runes
+dir=$state/$key
+mkdir -p "$dir"
+exec 9>"$dir/lock"
+flock 9
+ready() {
+  [[ -s $dir/url ]] && curl --noproxy '*' -fsS "$(head -1 "$dir/url")" >/dev/null
+}
+if tmux has-session -t "=$name" 2>/dev/null; then
+  ready || { echo "Check $dir/log" >&2; exit 1; }
+else
+  version=$(sha256sum review-view/package-lock.json | cut -c1-20)
+  runtime=$state/$version
+  mkdir -p "$runtime/review-view" "$runtime/review-staging" "$runtime/semantic-views"
+  (
+    flock 8
+    cp review-view/*.{js,mjs,html,css,json} "$runtime/review-view/"
+    cp review-staging/review.js "$runtime/review-staging/"
+    cp semantic-views/sidebar.html "$runtime/semantic-views/"
+    cd "$runtime/review-view"
+    if [[ ! -e ../installed ]]; then
+      nice npm ci --omit=dev --no-audit --no-fund >&2
+      touch ../installed
+    fi
+  ) 8>"$runtime/lock"
+  : > "$dir/url"
+  # Expand the positional arguments in the tmux shell.
+  # shellcheck disable=SC2016
+  tmux new-session -d -s "$name" -c "$runtime/review-view" \
+    bash -c 'exec node server.js "$1" ${2:+"$2"} >"$3/url" 2>>"$3/log"' _ "$root" "$base" "$dir" 9>&-
+  for _ in {1..100}; do
+    ready && break
+    tmux has-session -t "=$name" 2>/dev/null || break
+    sleep .1
+  done
+  ready || { tail "$dir/log" >&2; exit 1; }
+fi
+head -1 "$dir/url"
