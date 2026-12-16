@@ -19,6 +19,11 @@ function render(viz,{dot,width,folded}) {
   const {objects=[],edges=[],directed,_subgraph_cnt:count=0} =
     JSON.parse(viz.renderString(dot,{format:'dot_json'}));
   if (objects.length === count) throw Error('No nodes in diagram.');
+  if (objects.some(node=>node.before)) {
+    if (count || edges.length || objects.some(n=>!n.before || !n.after || !n.file || !n.line))
+      throw Error('Use one node per comparison with before, after, file and line. No edges or groups.');
+    return {rows:objects.map(({before,after,file,line})=>({before,after,file,line}))};
+  }
   const graph = {
     directed, nodes:[], edges:[], subgraphs:[],
     graphAttributes:{bgcolor:'transparent',ranksep:0.3,nodesep:0.15,fontname:'Arial',fontsize:15,outputorder:'edgesfirst'},

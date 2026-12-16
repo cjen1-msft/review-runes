@@ -47,6 +47,9 @@ async function check() {
       subgraph cluster_start { label="Start"; a [label="Addition" file="${file}" line=2] }
       a -> b
     }`);
+    write('.vscode/semantic-views/Zpair.dot',`digraph {
+      a [before="Old A" after="New A" file="${file}" line=14]
+    }`);
     server = await start(cwd,'main');
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     const page = await browser.newPage({viewport:{width:1050,height:700}});
@@ -84,6 +87,11 @@ async function check() {
     await map.locator('[aria-expanded="false"]').click();
     await map.locator('[data-file="sample.txt"]').click();
     await sample.locator('[data-linked][data-line="2"]').waitFor();
+    await map.locator('select').selectOption({label:'Zpair.dot'});
+    const pair = map.locator('button.pair');
+    assert.deepEqual(await pair.locator('span').allTextContents(),['Old A','New A']);
+    await pair.click();
+    await sample.locator('[data-linked][data-line="14"]').waitFor();
     await map.locator('select').selectOption({label:'Walk'});
     assert.equal(await page.locator('#code diffs-container').count(),1);
     assert.equal(await sample.locator('[data-expand-button]').count(),0);

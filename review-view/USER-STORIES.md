@@ -43,6 +43,15 @@ digraph {
 }
 ```
 
+For a behaviour comparison, use one node per row without edges or groups.
+Click either side to open the change at the indicated HEAD line.
+
+```dot
+digraph {
+  busy [before="Busy: reject request" after="Busy: queue request" file="src/start.cpp" line=42]
+}
+```
+
 ### Review part of a file
 
 I want to accept one change and keep reading. I hover a changed line and click
