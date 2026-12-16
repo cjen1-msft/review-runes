@@ -60,6 +60,9 @@ footer { border-top:1px solid var(--line); min-height:46px; flex-wrap:wrap; font
 #lines { background:#185ea7; color:white }
 #status:not(:empty) { color:var(--ink); background:var(--highlight); padding:7px 12px; overflow-wrap:anywhere }
 #status[data-error] { background:light-dark(#fff0df, #482e1b) }
+@media(min-width:721px) {
+  aside { resize:horizontal; overflow:hidden; min-width:240px; max-width:60%; flex:none }
+}
 @media(max-width:720px) {
   aside { position:absolute; inset:0 auto 0 0; z-index:2; box-shadow:3px 0 14px #0002 }
   header strong, #hint { display:none }

@@ -10,8 +10,12 @@ function diagrams(cwd) {
   if (!fs.existsSync(dir)) return [];
   if (!fs.realpathSync(dir).startsWith(cwd + path.sep)) throw Error('Diagram directory outside checkout.');
   return fs.readdirSync(dir,{withFileTypes:true})
-    .filter(entry => entry.isFile() && entry.name.endsWith('.svg'))
-    .map(entry => ({title:path.basename(entry.name,'.svg'),svg:fs.readFileSync(path.join(dir,entry.name),'utf8')}))
+    .filter(entry => entry.isFile() && /\.(svg|dot)$/.test(entry.name))
+    .map(({name}) => {
+      const ext = path.extname(name);
+      return {title:ext === '.dot' ? name : path.basename(name,ext),
+        [ext.slice(1)]:fs.readFileSync(path.join(dir,name),'utf8')};
+    })
     .sort((a,b) => a.title.localeCompare(b.title));
 }
 
@@ -60,7 +64,7 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
   cwd = fs.realpathSync(cwd);
   if (!review(cwd,base)) throw Error('Supply a base ref or configure .vscode/review.json.');
   const bundle = await build({
-    absWorkingDir:__dirname, entryPoints:['app.js','style.css'], bundle:true, splitting:true, format:'esm',
+    absWorkingDir:__dirname, entryPoints:['app.js','style.css','dot.js'], bundle:true, splitting:true, format:'esm',
     loader:{'.woff':'dataurl','.woff2':'dataurl'},
     write:false, outdir:'assets', minify:true, target:'es2022'
   });
@@ -75,7 +79,8 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Content-Security-Policy',pathname === `${prefix}map`
       ? "default-src 'none'; script-src 'nonce-semantic'; style-src 'unsafe-inline'"
-      : "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src data:; connect-src 'self'; frame-src 'self'; img-src data:");
+      : pathname === `${prefix}dot.js` ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'"
+      : "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src data:; connect-src 'self'; frame-src 'self'; img-src data:");
     if (!pathname.startsWith(prefix)) return res.writeHead(404).end();
     const route = pathname.slice(prefix.length);
     if (req.method === 'GET' && assets.has(route)) {

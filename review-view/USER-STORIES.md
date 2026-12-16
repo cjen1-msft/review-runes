@@ -12,6 +12,29 @@ the linked line or read-only source. The full diff shows all changed files;
 unchanged lines are folded. I can expand a gap myself. A jump opens only the
 context it needs. Neither action records a review.
 
+### Explore a diagram
+
+I can collapse a phase by clicking its heading, expand it again, or drag the
+sidebar's bottom-right corner to reflow a DOT diagram. These actions leave
+the diff alone. I can still choose a hand-drawn SVG in the same selector.
+
+For browser walkthroughs, save `.dot` files beside SVGs in
+`.vscode/semantic-views/` and click **Refresh**. Use `label` for text,
+`file` and one-based `line` for links, and `open="source"` for context
+instead of the default diff. Use separate, non-nested `cluster_` subgraphs
+for collapsible phases. Review Runes supplies the styling.
+
+```dot
+digraph {
+  subgraph cluster_setup {
+    label="Setup"
+    start [label="Read settings" file="src/start.cpp" line=12]
+    check [label="Validate settings" file="src/start.cpp" line=25]
+  }
+  start -> check -> ready
+}
+```
+
 ### Review part of a file
 
 I want to accept one change and keep reading. I hover a changed line and click

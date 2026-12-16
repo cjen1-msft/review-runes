@@ -14,6 +14,16 @@ main{overflow:auto;flex:1}
 svg{display:block;max-width:none}
 svg [data-file]{cursor:pointer}
 svg [data-file]:is(:hover,:focus-visible,[aria-current]){outline:2px solid var(--vscode-focusBorder,#58a6ff);outline-offset:2px}
+svg.dot{margin:auto;height:auto;max-width:100%}
+.dot text{fill:CanvasText;font-family:Arial,sans-serif}
+.dot .node text{font-size:13px}
+.dot .cluster text{font-size:12px;paint-order:stroke;stroke:Canvas;stroke-width:4px}
+.dot .cluster path,.dot .edge path,.dot .edge polygon{stroke:#8595aa}
+.dot .edge polygon{fill:#8595aa}
+.dot .node path{fill:light-dark(#f4f8fe,#192839);stroke:#8098b7}
+.dot [role=button]{cursor:pointer}
+.dot [role=button] text,.dot [data-file] text:first-of-type{fill:light-dark(#20589a,#9ccaff);font-weight:bold}
+.dot .node:is(:hover,[aria-current]) path{fill:light-dark(#dbeaff,#284b72)}
 </style>
 <header><select aria-label="Diagram"></select></header>
 <main></main>
@@ -27,11 +37,30 @@ const api = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : {
 const select = document.querySelector('select');
 const main = document.querySelector('main');
 let views;
+let request=0, width=0;
+const folded = new Set();
+function layout() {
+  width = main.clientWidth;
+  api.postMessage({layout:{index:select.selectedIndex,width,folded:[...folded],request:++request}});
+}
+new ResizeObserver(()=>{
+  if (views?.[select.selectedIndex]?.dot != null && main.clientWidth && main.clientWidth !== width) layout();
+}).observe(main);
 function draw(step) {
   const current = views[select.selectedIndex];
   api.setState({title:current.title,step});
+  folded.clear();
+  request++;
   main.replaceChildren();
-  const svg = new DOMParser().parseFromString(current.svg,'image/svg+xml').documentElement;
+  if (current.dot != null) {
+    main.textContent = 'Laying out diagram...';
+    return layout();
+  }
+  display(current);
+}
+function display(result) {
+  const {title:diagram,step} = api.getState();
+  const svg = new DOMParser().parseFromString(result.svg,'image/svg+xml').documentElement;
   const ns = 'http://www.w3.org/2000/svg';
   if (svg.localName !== 'svg' || svg.namespaceURI !== ns) {
     main.textContent = 'Invalid SVG. Check the XML and SVG namespace.';
@@ -50,7 +79,29 @@ function draw(step) {
   }
   if (!svg.hasAttribute('width') && svg.viewBox.baseVal.width)
     svg.setAttribute('width',svg.viewBox.baseVal.width);
+  if (result.links) {
+    svg.classList.add('dot');
+    svg.removeAttribute('height');
+    svg.setAttribute('width',svg.viewBox.baseVal.width);
+    svg.querySelectorAll('title').forEach(t=>t.remove());
+    for (const [id,target] of Object.entries(result.links))
+      Object.assign(svg.querySelector('#'+id).dataset,target);
+    for (const group of svg.querySelectorAll('g[id^="group"]')) {
+      group.setAttribute('role','button');
+      group.setAttribute('tabindex','0');
+      group.setAttribute('aria-expanded',String(!folded.has(group.id)));
+      function toggle() {
+        if (!folded.delete(group.id)) folded.add(group.id);
+        layout();
+      }
+      group.addEventListener('click',toggle);
+      group.addEventListener('keydown',e=>{
+        if (e.key==='Enter' || e.key===' ') {e.preventDefault();toggle()}
+      });
+    }
+  }
   svg.querySelectorAll('[data-file]').forEach((node,i) => {
+    const key = result.links ? node.id : i;
     const target = {file:node.dataset.file,line:Number(node.dataset.line ?? 1),
       open:node.closest('[data-open]')?.dataset.open ?? 'source'};
     const title = document.createElementNS(ns,'title');
@@ -58,21 +109,27 @@ function draw(step) {
     node.prepend(title);
     node.setAttribute('tabindex','0');
     node.setAttribute('role','link');
-    if (step === i) node.setAttribute('aria-current','step');
+    if (step === key) node.setAttribute('aria-current','step');
     function jump(event) {
       event.stopPropagation();
       svg.querySelector('[aria-current]')?.removeAttribute('aria-current');
       node.setAttribute('aria-current','step');
-      api.setState({title:current.title,step:i});
+      api.setState({title:diagram,step:key});
       api.postMessage({target});
     }
     node.addEventListener('click',jump);
     node.addEventListener('keydown',e=>{if(e.key==='Enter') jump(e)});
   });
-  main.append(svg);
+  main.replaceChildren(svg);
 }
 select.onchange = () => {draw(); main.scrollTo(0,0)};
 window.onmessage = ({data}) => {
+  if (data.graph) {
+    if (data.graph.request !== request) return;
+    if (data.graph.error) main.textContent = data.graph.error;
+    else display(data.graph);
+    return;
+  }
   select.replaceChildren();
   if (data.error) {
     main.textContent = data.error;

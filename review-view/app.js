@@ -41,12 +41,29 @@ function sidebar(diagrams) {
 }
 el('files').onclick = () => sidebar(false);
 el('diagrams').onclick = () => sidebar(true);
+let layout;
 function sendMaps() {
   map.contentWindow.postMessage({views:maps},'*');
 }
 window.addEventListener('message',({source,data}) => {
   if (source !== map.contentWindow) return;
   if (data === 'ready') return sendMaps();
+  if (data?.layout) {
+    const {index,width,folded,request} = data.layout;
+    const dot = maps[index]?.dot;
+    if (dot == null) return;
+    if (!layout) {
+      layout = new Worker('dot.js',{type:'module'});
+      layout.onmessage = ({data}) => map.contentWindow.postMessage({graph:data},'*');
+      layout.onerror = () => {
+        layout.terminate();
+        layout = undefined;
+        map.contentWindow.postMessage({error:'Could not load Graphviz.'},'*');
+      };
+    }
+    layout.postMessage({dot,width,folded,request});
+    return;
+  }
   const target = data?.target;
   if (!target || !['source','review'].includes(target.open) || !Number.isSafeInteger(target.line) ||
       target.line < 1 || typeof target.file !== 'string') return notice('Invalid diagram link.',true);

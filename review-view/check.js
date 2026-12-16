@@ -43,6 +43,10 @@ async function check() {
       <text y="80" data-file="context.txt" data-line="2">Source</text>
     </svg>`);
 
+    write('.vscode/semantic-views/Zoom.dot',`digraph {
+      subgraph cluster_start { label="Start"; a [label="Addition" file="${file}" line=2] }
+      a -> b
+    }`);
     server = await start(cwd,'main');
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     const page = await browser.newPage({viewport:{width:1050,height:700}});
@@ -66,6 +70,12 @@ async function check() {
     await page.goto(server.url);
     await row(2).waitFor();
     assert.equal(await row(2).textContent(),added[0].trim());
+    await map.locator('select').selectOption({label:'Zoom.dot'});
+    await map.locator('[aria-expanded="true"] text').click();
+    await map.locator('[aria-expanded="false"]').click();
+    await map.locator('[data-file="sample.txt"]').click();
+    await sample.locator('[data-linked][data-line="2"]').waitFor();
+    await map.locator('select').selectOption({label:'Walk'});
     await sample.locator('[data-expand-up]:visible').click();
     await row(30).waitFor();
     await map.locator('[data-line="200"]').click();
