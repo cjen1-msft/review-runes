@@ -68,6 +68,16 @@ async function check() {
     const marks = () => review(cwd,'main').text(file);
     await page.goto(server.url);
     await row(2).waitFor();
+    assert.equal(await page.locator('#diff').textContent(),file);
+    assert.ok(await page.locator('footer').isHidden());
+    const filesTab = page.locator('#files');
+    await filesTab.dragTo(page.locator('section'),{targetPosition:{x:20,y:240}});
+    await page.locator('#paths').waitFor();
+    assert.ok(await page.locator('iframe').isVisible());
+    assert.ok(await row(2).isVisible());
+    await filesTab.dragTo(page.locator('#diagrams'));
+    await page.locator('#diagrams').click();
+    await page.locator('#paths').waitFor({state:'hidden'});
     assert.equal(await row(2).textContent(),added[0].trim());
     await map.locator('select').selectOption({label:'Zoom.dot'});
     await map.locator('[aria-expanded="true"] text').click();
@@ -153,6 +163,7 @@ async function check() {
     await route.continue();
     assert.ok(await page.locator('#detail').isHidden());
     await container('sub/z.bin').getByText(/Binary files/).first().waitFor();
+    assert.equal(await page.locator('#diff').textContent(),'z.bin');
     await save(tick('sub/z.bin'));
     assert.ok(await tick('sub/z.bin').isChecked());
     assert.ok(await tick('sub/z.bin').evaluate(e=>e.closest('details').dataset.path==='Reviewed/sub'));

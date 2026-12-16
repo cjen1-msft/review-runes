@@ -136,6 +136,11 @@ window.onmessage = ({data}) => {
     return;
   }
   views = data.views;
+  if (!views.length) {
+    main.textContent = 'No diagrams in .vscode/semantic-views/';
+    request++;
+    return;
+  }
   const state = api.getState();
   views.forEach(v => select.add(new Option(v.title)));
   const index = views.findIndex(v => v.title === state?.title);

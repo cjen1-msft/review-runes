@@ -5,25 +5,16 @@
 <title>Review Runes</title>
 <link rel="stylesheet" href="style.css">
 <header>
-  <button id="browse" aria-expanded="true" aria-controls="sidebar">Browse</button>
   <strong>Review Runes</strong>
   <code id="revision"></code>
   <span id="count"></span>
   <button id="refresh">Refresh</button>
 </header>
-<main>
-  <aside id="sidebar">
-    <nav aria-label="Browse review">
-      <button id="diagrams">Diagrams</button>
-      <button id="files">Files</button>
-    </nav>
-    <iframe title="Semantic Views" sandbox="allow-scripts" hidden></iframe>
+<main></main>
+<div hidden>
+    <iframe title="Semantic Views" sandbox="allow-scripts"></iframe>
     <div id="paths"></div>
-  </aside>
   <section aria-label="Review">
-    <div id="toolbar">
-      <code id="path"></code>
-    </div>
     <div id="status" role="status"></div>
     <div id="editor">
       <div id="code" aria-label="Code"></div>
@@ -34,11 +25,10 @@
       </div>
     </div>
     <footer>
-      <span id="hint"></span>
       <button id="change" hidden></button>
       <button id="lines" hidden></button>
     </footer>
   </section>
-</main>
+</div>
 <script type="module" src="app.js"></script>
 </html>

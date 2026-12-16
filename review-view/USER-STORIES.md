@@ -4,6 +4,13 @@
 losing your place when you record progress. The diagram explains; the reviewer
 decides what counts as read.
 
+### Arrange my workspace
+
+I can drag **Diagrams**, **Files** or the current filename onto another
+tab strip to group them, or to a pane edge to split horizontally or
+vertically. I drag the divider to resize. Opening a file reuses the
+filename tab wherever I put it.
+
 ### Find a file
 
 I know a path or a step in the explanation. In **Files**, I expand a folder and
@@ -15,8 +22,8 @@ deletions and my position. I can click or drag to move without marking anything.
 
 ### Explore a diagram
 
-I can collapse a phase by clicking its heading, expand it again, or drag the
-sidebar's bottom-right corner to reflow a DOT diagram. These actions leave
+I can collapse a phase by clicking its heading, expand it again, or resize
+the pane to reflow a DOT diagram. These actions leave
 the diff alone. I can still choose a hand-drawn SVG in the same selector.
 
 For browser walkthroughs, save `.dot` files beside SVGs in

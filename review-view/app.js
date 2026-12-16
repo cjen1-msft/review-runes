@@ -2,10 +2,10 @@ import {CodeView,hydratePartialDiff,parsePatchFiles} from '@pierre/diffs';
 import {blocks,project,actionFor,selectionFor} from './changes.mjs';
 import {listFiles} from './tree.js';
 import {minimap} from './minimap.js';
+import {createDockview,themeGithubDark,themeGithubLight} from 'dockview';
 
 const el = id => document.getElementById(id);
 const map = document.querySelector('iframe');
-const compact = matchMedia('(max-width:720px)');
 const parse = patch => parsePatchFiles(patch,{disableLineMatching:true,throwOnError:true}).flatMap(p=>p.files);
 const files = new Map();
 let state, maps, pending, anchor, busy = false;
@@ -28,19 +28,32 @@ async function request(route,options) {
 const read = (route,signal) => request(route,{signal,headers:{'If-Match':state.etag}});
 const context = (file,view,signal) => read(`file?${new URLSearchParams({file,mode:view})}&context`,signal);
 
-function browse(open) {
-  el('sidebar').hidden = !open;
-  el('browse').setAttribute('aria-expanded',String(open));
-}
-el('browse').onclick = () => browse(el('sidebar').hidden);
-function sidebar(diagrams) {
-  map.hidden = !diagrams;
-  el('paths').hidden = diagrams;
-  el('diagrams').setAttribute('aria-pressed',String(diagrams));
-  el('files').setAttribute('aria-pressed',String(!diagrams));
-}
-el('files').onclick = () => sidebar(false);
-el('diagrams').onclick = () => sidebar(true);
+const panes = {diagrams:map,files:el('paths'),diff:document.querySelector('section')};
+const dark = matchMedia('(prefers-color-scheme:dark)');
+const theme = () => dark.matches ? themeGithubDark : themeGithubLight;
+const dock = createDockview(document.querySelector('main'),{
+  theme:theme(),defaultRenderer:'always',disableFloatingGroups:true,
+  createComponent:({name})=>({element:panes[name],init(){}}),
+  defaultTabComponent:'label',
+  createTabComponent:()=>{
+    const element = document.createElement('span');
+    element.className = 'pane-title';
+    return {element,init({api}) {
+      element.id = api.id;
+      element.textContent = api.title;
+      const listener = api.onDidTitleChange(({title})=>{element.textContent = title});
+      this.dispose = ()=>listener.dispose();
+    }};
+  }
+});
+dark.onchange = ()=>dock.updateOptions({theme:theme()});
+const compact = matchMedia('(max-width:720px)').matches;
+const diffPanel = dock.addPanel({id:'diff',component:'diff',title:'Diff'});
+const diagrams = dock.addPanel({id:'diagrams',component:'diagrams',title:'Diagrams',
+  position:{referencePanel:diffPanel,direction:compact?'within':'left'},initialWidth:296});
+const filePanel = dock.addPanel({id:'files',component:'files',title:'Files',
+  position:{referencePanel:diagrams,direction:'within'},inactive:true});
+let path = '';
 let layout;
 function sendMaps() {
   map.contentWindow.postMessage({views:maps},'*');
@@ -93,7 +106,8 @@ function checkbox(file) {
 }
 
 function setPath(file) {
-  el('path').textContent = el('path').title = file;
+  path = file;
+  diffPanel.api.setTitle(file ? file.split('/').pop() : 'Diff');
   for (const button of el('paths').querySelectorAll('button')) {
     if (button.title === file) button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
@@ -104,7 +118,7 @@ function updateList() {
   const left = state.remaining.length;
   el('count').textContent = `${left} file${left === 1 ? '' : 's'} left`;
   listFiles(el('paths'),state,file=>show(file),checkbox);
-  setPath(el('path').title);
+  setPath(path);
   for (const input of el('code').querySelectorAll('.check')) syncCheck(input);
 }
 
@@ -137,8 +151,6 @@ function updateActions() {
   if (action) el('change').textContent = `${label} change (-${block.deletions} +${block.additions})`;
   el('lines').hidden = !action || !!replacement;
   el('lines').textContent = `${label} ${action?.first === action?.last ? 'line' : 'selection'}`;
-  el('hint').textContent = busy ? 'Saving...' : current() === detail ? 'Source at HEAD' : replacement
-    ? 'Replacements include both sides.' : 'Hover a change. Click or drag line numbers to select lines.';
 }
 
 function gutter(getLine,{item}) {
@@ -250,7 +262,7 @@ async function show(file,view='full',line) {
   pending?.abort();
   const controller = pending = new AbortController();
   const {signal} = controller;
-  if (compact.matches) browse(false);
+  diffPanel.api.setActive();
   notice();
   setPath(file);
   el('code').hidden = view !== 'full';
@@ -313,7 +325,7 @@ for (const scope of ['lines','change']) el(scope).onclick = () => {
 
 function lock(locked) {
   busy = locked;
-  el('refresh').disabled = el('sidebar').inert = el('code').inert = el('detail').inert = locked;
+  el('refresh').disabled = el('paths').inert = map.inert = el('code').inert = el('detail').inert = locked;
   updateActions();
 }
 
@@ -355,10 +367,9 @@ async function refresh(message) {
     state = snapshot;
     el('revision').textContent = `${state.ref} ... ${state.head.slice(0,8)}`;
     maps = views;
-    el('diagrams').disabled = !maps.length;
-    if (maps.length && !map.hasAttribute('src')) map.src = 'map';
-    else if (maps.length) sendMaps();
-    if (initial || !maps.length) sidebar(maps.length>0);
+    if (!maps.length && (initial || diagrams.api.isVisible)) filePanel.api.setActive();
+    if (!map.hasAttribute('src')) map.src = 'map';
+    else sendMaps();
     const partial = new Map(data.progress);
     files.clear();
     for (const item of items) {
@@ -375,7 +386,7 @@ async function refresh(message) {
   } finally {
     lock(false);
   }
-  const file = files.has(el('path').title) ? el('path').title : files.keys().next().value;
+  const file = files.has(path) ? path : files.keys().next().value;
   if (!file) return notice('No changes between the merge base and HEAD.');
   await show(file);
   if (message) notice(message);
