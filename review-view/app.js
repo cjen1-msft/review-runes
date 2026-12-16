@@ -1,6 +1,7 @@
 import {CodeView,hydratePartialDiff,parsePatchFiles} from '@pierre/diffs';
 import {blocks,project,actionFor,selectionFor} from './changes.mjs';
 import {listFiles} from './tree.js';
+import {minimap} from './minimap.js';
 
 const el = id => document.getElementById(id);
 const map = document.querySelector('iframe');
@@ -208,9 +209,8 @@ function viewer(id) {
   const code = new CodeView({
     diffStyle:'unified',diffIndicators:'classic',overflow:'scroll',stickyHeaders:true,
     disableFileHeader:id === 'detail',enableLineSelection:true,hunkSeparators:'line-info',
-    expansionLineCount:12,lineDiffType:'none',tokenizeMaxLineLength:0,
+    expandUnchanged:true,lineDiffType:'none',tokenizeMaxLineLength:0,
     parseDiffOptions:{disableLineMatching:true},
-    loadDiffFiles:diff=>context(diff.name,id === 'code' ? 'full' : mode()),
     renderHeaderPrefix:(_,ctx)=>checkbox(ctx.item.id),
     enableGutterUtility:true,renderGutterUtility:gutter,
     onLineEnter:(_,ctx)=>queueMicrotask(()=>syncGutter(ctx)),
@@ -234,11 +234,7 @@ function viewer(id) {
 }
 const branch = viewer('code');
 const detail = viewer('detail');
-branch.subscribeToScroll((top,code)=>{
-  if (mode() !== 'full') return;
-  const file = code.getScrollAnchor(top+el('code').clientHeight/2)?.id;
-  if (file && file !== el('path').title) setPath(file);
-});
+const overview = minimap(el('minimap'));
 
 function itemFor(id,patch) {
   if (!/^@@ -/m.test(patch)) return {id,type:'file',file:{name:id,contents:patch,lang:'text'}};
@@ -266,36 +262,20 @@ async function show(file,view='full',line) {
   const code = current();
   code.clearSelectedLines();
   anchor = line ? {file,line} : undefined;
+  overview.clear();
   try {
+    let item;
     if (view === 'full') {
-      const item = branch.getItem(file);
+      item = files.get(file)?.item;
       if (!item) throw Error(`Not in the branch diff: ${file}`);
       if (!files.get(file).parts) notice('This checkpoint differs from the branch. Use Remaining or Reviewed for individual changes.');
-      const diff = item.fileDiff;
-      if (line && diff && !diff.hunks.some(h=>line>=h.additionStart && line<h.additionStart+h.additionCount)) {
-        if (diff.type !== 'change') throw Error(`No line ${line} in ${file}.`);
-        if (diff.isPartial) {
-          const pair = await context(file,view,signal);
-          if (signal.aborted) return;
-          if (diff.isPartial) {
-            const hydrated = hydratePartialDiff('clone',diff,pair,{disableLineMatching:true});
-            branch.updateItem({...item,fileDiff:hydrated,version:1});
-          }
-        }
-        if (line > branch.getItem(file).fileDiff.additionLines.length) throw Error(`No line ${line} in ${file}.`);
-        branch.scrollTo({type:'item',id:file,align:'start'});
-        branch.render(true);
-        const rendered = branch.getRenderedItems().find(r=>r.id===file);
-        if (!rendered) throw Error(`Could not reveal ${file}:${line}.`);
-        rendered.instance.revealLine(line,'additions');
-        branch.render(true);
-      }
+      if (branch.getItem(file)) item = branch.getItem(file);
+      else branch.setItems([]);
     } else {
       detail.setItems([]);
       const value = await read(`file?${new URLSearchParams({file,mode:view})}`,signal);
       if (signal.aborted) return;
       if (value.patch === '') return notice('No changes in this comparison.');
-      let item;
       if (view === 'source') {
         const contents = value.contents;
         if (contents.includes('\0')) throw Error('Binary source cannot be displayed.');
@@ -305,10 +285,23 @@ async function show(file,view='full',line) {
         item = itemFor(file,value.patch);
         if (item.fileDiff) item.parts = blocks(item.fileDiff).map(b=>({...b,mode:view}));
       }
-      detail.setItems([item]);
     }
-    code.scrollTo(line ? {type:'line',id:file,lineNumber:line,side:view==='source'?undefined:'additions',align:'center'}
+    const diff = item.fileDiff;
+    if (diff?.isPartial && diff.type === 'change') {
+      const pair = await context(file,view,signal);
+      if (signal.aborted) return;
+      item = {...item,fileDiff:hydratePartialDiff('clone',diff,pair,{disableLineMatching:true})};
+    }
+    if (line && item.fileDiff && line > item.fileDiff.additionLines.length)
+      throw Error(`No line ${line} in ${file}.`);
+    if (!code.getItem(file)) code.setItems([item]);
+    const changes = item.fileDiff ? blocks(item.fileDiff) : [];
+    const first = changes[0];
+    const side = view==='source' ? undefined : !line && first?.deletions ? 'deletions' : 'additions';
+    const target = line ?? (first && 1+(first.deletions ? first.oldIndex : first.newIndex));
+    code.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
       : {type:'item',id:file,align:'start'});
+    overview.show(el(view==='full'?'code':'detail'),item,changes);
     repaint();
   } catch (error) {
     if (!signal.aborted) notice(error.message,true);
@@ -383,13 +376,14 @@ async function refresh(message) {
     const partial = new Map(data.progress);
     files.clear();
     for (const item of items) {
-      files.set(item.id,{blocks:item.fileDiff ? blocks(item.fileDiff) : []});
+      files.set(item.id,{item,blocks:item.fileDiff ? blocks(item.fileDiff) : []});
       progress(item.id,partial.get(item.id));
     }
     updateList();
     branch.clearSelectedLines();
     branch.setItems([]);
-    branch.setItems(items);
+    detail.setItems([]);
+    overview.clear();
   } catch (error) {
     return notice(error.message,true);
   } finally {

@@ -53,6 +53,11 @@ iframe, #paths { width:100%; flex:1; min-height:0; border:0 }
 .gutter.reopen { background:#275d96 }
 .gutter:hover:not(:disabled) { background:#124477; color:white }
 section { flex:1; min-width:0; display:flex; flex-direction:column }
+#editor { display:flex; flex:1; min-height:0 }
+#minimap { position:relative; width:clamp(40px,7vw,110px); cursor:pointer; touch-action:none; border-left:1px solid var(--line); background:var(--panel); overflow:hidden }
+#minimap canvas { width:100%; display:block }
+#minimap div { position:absolute; width:100%; background:#6388af38; border-block:1px solid #6388af99; cursor:grab }
+#minimap:active div { cursor:grabbing; background:#6388af66 }
 #toolbar { flex-wrap:wrap }
 #code, #detail { --diffs-font-family:var(--mono); flex:1; min-height:0; min-width:0; overflow:auto }
 footer { border-top:1px solid var(--line); min-height:46px; flex-wrap:wrap; font-size:12px }

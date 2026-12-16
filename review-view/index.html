@@ -31,8 +31,14 @@
       </select>
     </div>
     <div id="status" role="status"></div>
-    <div id="code" aria-label="Code"></div>
-    <div id="detail" aria-label="Single file" hidden></div>
+    <div id="editor">
+      <div id="code" aria-label="Code"></div>
+      <div id="detail" aria-label="Single file" hidden></div>
+      <div id="minimap" hidden title="Click or drag to scroll">
+        <canvas aria-label="File minimap"></canvas>
+        <div></div>
+      </div>
+    </div>
     <footer>
       <span id="hint"></span>
       <button id="change" hidden></button>

@@ -8,9 +8,9 @@ decides what counts as read.
 
 I know a path or a step in the explanation. In **Files**, I expand a folder and
 click a filename to jump to its changes. In **Diagrams**, a step takes me to
-the linked line or read-only source. The full diff shows all changed files;
-unchanged lines are folded. I can expand a gap myself. A jump opens only the
-context it needs. Neither action records a review.
+the linked line or read-only source. I see one file at a time, with all
+unchanged context visible. The minimap on the right shows additions,
+deletions and my position. I can click or drag to move without marking anything.
 
 ### Explore a diagram
 

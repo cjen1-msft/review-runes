@@ -76,8 +76,14 @@ async function check() {
     await map.locator('[data-file="sample.txt"]').click();
     await sample.locator('[data-linked][data-line="2"]').waitFor();
     await map.locator('select').selectOption({label:'Walk'});
-    await sample.locator('[data-expand-up]:visible').click();
+    assert.equal(await page.locator('#code diffs-container').count(),1);
+    assert.equal(await sample.locator('[data-expand-button]').count(),0);
     await row(30).waitFor();
+    const mini = page.locator('#minimap canvas');
+    const box = await mini.boundingBox();
+    await mini.click({position:{x:10,y:box.height-3}});
+    await row(301).waitFor();
+    assert.ok(await page.locator('#code').evaluate(e=>e.scrollTop>0));
     await map.locator('[data-line="200"]').click();
     await sample.locator('[data-line="200"][data-linked]').waitFor();
     assert.equal(await mode.inputValue(),'full');
