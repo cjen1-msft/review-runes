@@ -1,0 +1,16 @@
+{
+  "name": "review-runes-view",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node ../review-staging/check.js && node check.js"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@pierre/diffs": "1.7.3",
+    "esbuild": "0.28.2"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

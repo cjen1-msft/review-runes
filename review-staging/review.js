@@ -96,10 +96,20 @@ exports.review = function review(cwd, ref) {
     if (tree !== checkpoint) save(tree);
   }
 
+  function diff(from,rev,context,...paths) {
+    return git(['diff','--no-color','--no-renames','--no-textconv','--no-ext-diff','--inter-hunk-context=0',
+      '--src-prefix=a/','--dst-prefix=b/',`-U${context}`,from,rev,'--',...paths]);
+  }
+  const fullPatch = () => diff(base,head,3);
   function patch(file, rev, context = 3, from = checkpoint || base) {
     if (!allowed.has(file)) throw Error('File is outside this review.');
-    return git(['diff','--no-color','--no-renames','--no-textconv','--no-ext-diff','--inter-hunk-context=0',
-      '--src-prefix=a/','--dst-prefix=b/',`-U${context}`,from,rev,'--',file]);
+    return diff(from,rev,context,file);
+  }
+  function changes(file,rev) {
+    const headers = patch(file,rev,0).matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm);
+    return Array.from(headers,([,a,n='1',b,m='1'])=>({
+      oldIndex:+a - (+n ? 1 : 0), newIndex:+b - (+m ? 1 : 0), deletions:+n, additions:+m
+    }));
   }
   const source = file => git(['cat-file','blob',`${head}:${file}`]);
   function text(file, rev = checkpoint || base) {
@@ -124,29 +134,25 @@ exports.review = function review(cwd, ref) {
     const original = text(file);
     const lines = original.split(/(?<=\n)/);
     const desired = text(file,rev).split(/(?<=\n)/);
-    const diff = patch(file,rev,0);
-    const hunks = [...diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)];
     const oldSide = side === 'deletions';
-    for (const [,a,n='1',b,m='1'] of hunks.reverse()) {
-      const oldIndex = +a - (+n ? 1 : 0);
-      const newIndex = +b - (+m ? 1 : 0);
+    for (const {oldIndex,newIndex,deletions:n,additions:m} of changes(file,rev).reverse()) {
       const start = (oldSide ? oldIndex : newIndex) + 1;
-      const count = oldSide ? +n : +m;
+      const count = oldSide ? n : m;
       // An inline editor anchors a deletion below it; Pierre supplies the actual side.
       if (!count && side) continue;
       if (start > (last ?? first) || start + Math.max(1,count) <= first) continue;
       const from = last ? Math.max(first-start,0) : 0;
       const to = last ? Math.min(last-start+1,count) : count;
-      if (+n && +m && (from || to < count)) throw Error('Select the entire replacement or mark the change.');
+      if (n && m && (from || to < count)) throw Error('Select the entire replacement or mark the change.');
       if (oldSide)
-        lines.splice(oldIndex+from,to-from,...desired.slice(newIndex,newIndex + +m));
+        lines.splice(oldIndex+from,to-from,...desired.slice(newIndex,newIndex+m));
       else
-        lines.splice(oldIndex,+n,...desired.slice(newIndex+from,newIndex+to));
+        lines.splice(oldIndex,n,...desired.slice(newIndex+from,newIndex+to));
     }
     const result = lines.join('');
     if (result === original) throw Error('Place the cursor on a change or immediately below a deletion.');
     set(file,rev,result);
   }
-  return {files, text, source, patch, set, stageRange, base, head, allowed, ref, id,
+  return {files, text, source, patch, fullPatch, changes, set, stageRange, base, head, allowed, ref, id,
     get version() {return checkpoint || base;}};
 };

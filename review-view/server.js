@@ -1,0 +1,131 @@
+const {createServer} = require('node:http');
+const {randomUUID} = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const {build} = require('esbuild');
+const {review} = require('../review-staging/review');
+
+function diagrams(cwd) {
+  const dir = path.join(cwd,'.vscode','semantic-views');
+  if (!fs.existsSync(dir)) return [];
+  if (!fs.realpathSync(dir).startsWith(cwd + path.sep)) throw Error('Diagram directory outside checkout.');
+  return fs.readdirSync(dir,{withFileTypes:true})
+    .filter(entry => entry.isFile() && entry.name.endsWith('.svg'))
+    .map(entry => ({title:path.basename(entry.name,'.svg'),svg:fs.readFileSync(path.join(dir,entry.name),'utf8')}))
+    .sort((a,b) => a.title.localeCompare(b.title));
+}
+
+const tag = r => `"${r.id}:${r.base}:${r.head}:${r.version}"`;
+const snapshot = r => ({
+  head:r.head, ref:r.ref, remaining:r.files(r.head), reviewed:r.files(r.base)
+});
+
+function progress(r,state,file) {
+  if (!state.remaining.includes(file) || !state.reviewed.includes(file)) return null;
+  return {remaining:r.changes(file,r.head),reviewed:r.changes(file,r.base)};
+}
+
+function mark(r, params) {
+  const file = params.get('file');
+  const mode = params.get('mode');
+  const rev = mode === 'remaining' ? r.head : mode === 'reviewed' ? r.base : null;
+  if (!rev || !r.files(rev).includes(file)) throw Error('No change in this view.');
+  const scope = params.get('scope');
+  if (scope === 'file') return r.set(file,rev);
+  const side = params.get('side');
+  const first = Number(params.get('first'));
+  const last = Number(params.get('last'));
+  if (!['lines','change'].includes(scope) || !['additions','deletions'].includes(side) ||
+      !Number.isSafeInteger(first) || first < 1 || !Number.isSafeInteger(last) || last < first)
+    throw Error('Select a change on one side of the diff.');
+  r.stageRange(file,rev,first,scope === 'lines' ? last : undefined,side);
+}
+
+function documentFor(r, params) {
+  const file = params.get('file');
+  if (!file || file.includes('\0') || path.isAbsolute(file) || file.split('/').includes('..'))
+    throw Error('Expected a repository-relative path.');
+  const mode = params.get('mode');
+  if (mode === 'source') return {contents:r.source(file)};
+  if (!['remaining','reviewed','full'].includes(mode)) throw Error('Unknown view.');
+  const from = mode === 'full' ? r.base : r.version;
+  const to = mode === 'reviewed' ? r.base : r.head;
+  if (params.has('context')) {
+    return {oldFile:{name:file,contents:r.text(file,from)},newFile:{name:file,contents:r.text(file,to)}};
+  }
+  return {patch:r.patch(file,to,3,from)};
+}
+
+async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
+  cwd = fs.realpathSync(cwd);
+  if (!review(cwd,base)) throw Error('Supply a base ref or configure .vscode/review.json.');
+  const bundle = await build({
+    absWorkingDir:__dirname, entryPoints:['app.js','style.css'], bundle:true, splitting:true, format:'esm',
+    loader:{'.woff':'dataurl','.woff2':'dataurl'},
+    write:false, outdir:'assets', minify:true, target:'es2022'
+  });
+  const assets = new Map(bundle.outputFiles.map(f => [path.basename(f.path),f.contents]));
+  assets.set('',fs.readFileSync(path.join(__dirname,'index.html')));
+  assets.set('map',fs.readFileSync(path.join(__dirname,'../semantic-views/sidebar.html')));
+  const server = createServer((req,res) => {
+    const url = URL.parse(req.url,'http://localhost');
+    if (!url) return res.writeHead(400).end();
+    const {pathname,searchParams} = url;
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Content-Security-Policy',pathname === `${prefix}map`
+      ? "default-src 'none'; script-src 'nonce-semantic'; style-src 'unsafe-inline'"
+      : "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src data:; connect-src 'self'; frame-src 'self'; img-src data:");
+    if (!pathname.startsWith(prefix)) return res.writeHead(404).end();
+    const route = pathname.slice(prefix.length);
+    if (req.method === 'GET' && assets.has(route)) {
+      const type = route === '' || route === 'map' ? 'text/html' : route === 'style.css' ? 'text/css' : 'text/javascript';
+      return res.writeHead(200,{'Content-Type':`${type}; charset=utf-8`}).end(assets.get(route));
+    }
+
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Content-Type','application/json');
+    const send = (status,value) => res.writeHead(status).end(JSON.stringify(value));
+    try {
+      if (req.method === 'GET' && route === 'diagrams') return send(200,diagrams(cwd));
+      const r = review(cwd,base);
+      if (!r) return send(409,{error:'The review was closed.'});
+      if (req.method === 'GET' && route === 'review') {
+        res.setHeader('ETag',tag(r));
+        return send(200,snapshot(r));
+      }
+      if (req.headers['if-match'] !== tag(r)) return send(412,{error:'Review changed. Refresh before continuing.'});
+      if (req.method === 'GET' && route === 'diff') {
+        const state = snapshot(r);
+        const partial = state.reviewed.filter(file => state.remaining.includes(file));
+        return send(200,{patch:r.fullPatch(),files:[...r.allowed],
+          progress:partial.map(file => [file,progress(r,state,file)])});
+      }
+      if (req.method === 'GET' && route === 'file') return send(200,documentFor(r,searchParams));
+      if (req.method === 'PUT' && route === 'review') {
+        mark(r,searchParams);
+        res.setHeader('ETag',tag(r));
+        const state = snapshot(r);
+        return send(200,{...state,progress:progress(r,state,searchParams.get('file'))});
+      }
+      return send(404,{error:'Unknown route.'});
+    } catch (error) {
+      return send(error.code === 'STALE_REVIEW' ? 412 : 400,{error:error.message});
+    }
+  });
+  await new Promise((resolve,reject) => {
+    server.once('error',reject);
+    server.listen(port,'127.0.0.1',resolve);
+  });
+  return {url:`http://127.0.0.1:${server.address().port}${prefix}`, close:() => server.close()};
+}
+
+exports.start = start;
+if (require.main === module) {
+  start(process.argv[2] || process.cwd(),process.argv[3]).then(({url}) => {
+    process.stdout.write(`${url}\n`);
+  }).catch(error => {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  });
+}

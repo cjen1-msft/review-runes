@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review Runes</title>
+<link rel="stylesheet" href="style.css">
+<header>
+  <button id="browse" aria-expanded="true" aria-controls="sidebar">Browse</button>
+  <strong>Review Runes</strong>
+  <code id="revision"></code>
+  <span id="count"></span>
+  <button id="refresh">Refresh</button>
+</header>
+<main>
+  <aside id="sidebar">
+    <nav aria-label="Browse review">
+      <button id="diagrams">Diagrams</button>
+      <button id="files">Files</button>
+    </nav>
+    <iframe title="Semantic Views" sandbox="allow-scripts" hidden></iframe>
+    <div id="paths"></div>
+  </aside>
+  <section aria-label="Review">
+    <div id="toolbar">
+      <code id="path"></code>
+      <select id="mode" aria-label="Comparison" disabled>
+        <option value="full">Full diff</option>
+        <option value="remaining">Remaining</option>
+        <option value="reviewed">Reviewed (reverse)</option>
+        <option value="source">Source</option>
+      </select>
+    </div>
+    <div id="status" role="status"></div>
+    <div id="code" aria-label="Code"></div>
+    <div id="detail" aria-label="Single file" hidden></div>
+    <footer>
+      <span id="hint"></span>
+      <button id="change" hidden></button>
+      <button id="lines" hidden></button>
+    </footer>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</html>

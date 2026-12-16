@@ -1,0 +1,190 @@
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {chromium} = require('playwright');
+const {start} = require('./server');
+const {review} = require('../review-staging/review');
+
+async function check() {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(),'runes-view-'));
+  const git = (...args) => execFileSync('git',args,{cwd,encoding:'utf8',stdio:'pipe'});
+  const write = (name,text) => fs.writeFileSync(path.join(cwd,name),text);
+  const file = 'sample.txt';
+  const original = Array.from({length:300},(_,i)=>`original ${i+1}\n`);
+  const added = ['<b>literal & text</b>\n','second\n','third\n'];
+  const head = [original[0],...added,...original.slice(1,10),'new A\n','new B\n',
+    ...original.slice(12,20),...original.slice(22)].join('');
+  let server, browser;
+  try {
+    git('init','-b','main');
+    git('config','user.name','Review Test');
+    git('config','user.email','review@example.invalid');
+    git('config','commit.gpgsign','false');
+    write(file,original.join(''));
+    write('context.txt','untouched\nsource context\n');
+    git('add','.');
+    git('commit','-m','base');
+    git('switch','-c','topic');
+    write(file,head);
+    write('wide.txt','x'.repeat(7996)+'TAIL\n'+'short\n'.repeat(3000));
+    fs.mkdirSync(path.join(cwd,'sub'));
+    write('sub/z.bin','\0binary');
+    git('add','.');
+    git('commit','-m','topic');
+    write(file,'local edit\n');
+    git('add',file);
+    const index = git('ls-files','--stage');
+    fs.mkdirSync(path.join(cwd,'.vscode','semantic-views'),{recursive:true});
+    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="100">
+      <text y="20" data-file="${file}" data-line="200" data-open="review">Outside the hunk</text>
+      <text y="50" data-file="${file}" data-line="2" data-open="review">First addition</text>
+      <text y="80" data-file="context.txt" data-line="2">Source</text>
+    </svg>`);
+
+    server = await start(cwd,'main');
+    browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+    const page = await browser.newPage({viewport:{width:1050,height:700}});
+    page.setDefaultTimeout(6000);
+    const errors = [];
+    page.on('pageerror',error=>errors.push(error.message));
+    const container = name => page.locator('#code diffs-container').filter({has:page.locator(`.check[data-file="${name}"]`)});
+    const sample = container(file);
+    const row = n => sample.locator(`[data-line="${n}"]:not([data-line-type="change-deletion"])`);
+    const gutter = (n,side) => sample.locator(`[data-column-number="${n}"][data-line-type="change-${side}"]`);
+    const tick = name => page.locator(`#paths .check[data-file="${name}"]`);
+    const save = async locator => {
+      const saved = page.waitForResponse(r=>r.request().method()==='PUT');
+      await locator.click();
+      assert.equal((await saved).status(),200);
+      await page.locator('#refresh:enabled').waitFor();
+    };
+    const map = page.frameLocator('iframe');
+    const mode = page.locator('#mode');
+    const marks = () => review(cwd,'main').text(file);
+    await page.goto(server.url);
+    await row(2).waitFor();
+    assert.equal(await row(2).textContent(),added[0].trim());
+    await sample.locator('[data-expand-up]:visible').click();
+    await row(30).waitFor();
+    await map.locator('[data-line="200"]').click();
+    await sample.locator('[data-line="200"][data-linked]').waitFor();
+    assert.equal(await mode.inputValue(),'full');
+    assert.equal(await row(200).textContent(),head.split('\n')[199]);
+    assert.ok(await page.locator('#lines').isHidden());
+    assert.ok(await page.locator('#change').isHidden());
+    await map.locator('[data-file="context.txt"]').click();
+    await page.locator('#detail [data-line="2"]').filter({hasText:'source context'}).waitFor();
+    assert.equal(await mode.inputValue(),'source');
+    assert.ok(await page.locator('#detail .gutter').isHidden());
+    assert.equal(git('for-each-ref','refs/review-runes/'),'');
+    await map.locator('[data-file="sample.txt"][data-line="2"]').click();
+    await row(2).waitFor();
+    await row(30).waitFor();
+    const cell = await row(2).elementHandle();
+    await gutter(2,'addition').click({position:{x:30,y:8}});
+    await page.locator('#lines').waitFor();
+    const before = await fetch(server.url+'review');
+    const headers = {'If-Match':before.headers.get('etag')};
+    await save(page.locator('#lines'));
+    await sample.locator('[data-column-number="2"][data-done]').waitFor();
+    assert.ok(await cell.evaluate(e=>e.isConnected));
+    assert.ok(await row(30).isVisible());
+    assert.equal(await tick(file).count(),1);
+    assert.ok(await tick(file).evaluate(e=>e.indeterminate));
+    const stale = await fetch(server.url+'review?file=sample.txt&mode=remaining&scope=file',{method:'PUT',headers});
+    assert.equal(stale.status,412);
+    assert.equal(marks(),[original[0],added[0],...original.slice(1)].join(''));
+    await row(2).hover();
+    await save(sample.locator('.gutter[aria-label="Reopen line"]'));
+    assert.equal(marks(),original.join(''));
+
+    await row(14).hover();
+    assert.ok(await page.locator('#lines').isHidden());
+    await save(sample.getByRole('button',{name:'Review change'}));
+    assert.equal(await row(14).textContent(),'new A');
+    const replaced = [...original];
+    replaced.splice(10,2,'new A\n','new B\n');
+    assert.equal(marks(),replaced.join(''));
+    await gutter(21,'deletion').click({position:{x:30,y:8}});
+    await save(page.locator('#lines'));
+    replaced.splice(20,1);
+    assert.equal(marks(),replaced.join(''));
+    const from = await gutter(2,'addition').boundingBox();
+    const to = await gutter(3,'addition').boundingBox();
+    await page.mouse.move(from.x+30,from.y+6);
+    await page.mouse.down();
+    await page.mouse.move(to.x+30,to.y+6,{steps:3});
+    await page.mouse.up();
+    await save(page.locator('#lines').filter({hasText:'Review selection'}));
+    replaced.splice(1,0,...added.slice(0,2));
+    assert.equal(marks(),replaced.join(''));
+
+    await page.locator('#files').click();
+    const open = name => page.locator(`#paths button[title="${name}"]`).click();
+    await open(file);
+    const delayed = Promise.withResolvers();
+    await page.route('**/file?file=sample.txt&mode=remaining',route=>delayed.resolve(route),{times:1});
+    await mode.selectOption('remaining');
+    const route = await delayed.promise;
+    await open('sub/z.bin');
+    await route.continue();
+    assert.equal(await mode.inputValue(),'full');
+    await container('sub/z.bin').getByText(/Binary files/).first().waitFor();
+    await save(tick('sub/z.bin'));
+    assert.ok(await tick('sub/z.bin').isChecked());
+    assert.ok(await tick('sub/z.bin').evaluate(e=>e.closest('details').dataset.path==='Reviewed/sub'));
+    await save(tick('sub/z.bin'));
+    assert.ok(!await tick('sub/z.bin').isChecked());
+    await page.setViewportSize({width:430,height:580});
+    await open('wide.txt');
+    const long = container('wide.txt').locator('[data-line="1"]');
+    await long.waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    const wide = await long.evaluate(line=>{
+      const scroller = line.closest('code');
+      scroller.scrollLeft = scroller.scrollWidth;
+      const metrics = document.createElement('canvas').getContext('2d');
+      metrics.font = getComputedStyle(line).font;
+      return {tail:line.textContent.slice(-4),scroll:scroller.scrollLeft,
+        mono:metrics.measureText('WW').width === metrics.measureText('ii').width};
+    });
+    assert.equal(wide.tail,'TAIL');
+    assert.ok(wide.scroll > 0 && wide.mono);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await page.locator('#code [data-line]').count() < 3000);
+    const other = review(cwd,'main');
+    other.set('sub/z.bin',other.head);
+    await container('wide.txt').locator('.check').click();
+    await page.locator('#status').filter({hasText:'without applying'}).waitFor();
+    assert.equal(other.version,review(cwd,'main').version);
+    other.set('sub/z.bin',other.base);
+    await page.locator('#refresh').click();
+    await long.waitFor();
+    await page.route('**/review?*',async route=>{
+      await route.fetch();
+      await route.abort();
+    },{times:1});
+    await container('wide.txt').locator('.check').click();
+    await page.locator('#status').filter({hasText:'without retrying'}).waitFor();
+    assert.ok(await tick('wide.txt').isChecked());
+    assert.equal(git('ls-files','--stage'),index);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    server.close();
+    server = await start(cwd,'main');
+    const resumed = await (await fetch(server.url+'review')).json();
+    assert.deepEqual(resumed.reviewed,[file,'wide.txt']);
+    assert.deepEqual(resumed.remaining,[file,'sub/z.bin']);
+  } finally {
+    await browser?.close();
+    server?.close();
+    fs.rmSync(cwd,{recursive:true});
+  }
+}
+
+check().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

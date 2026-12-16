@@ -1,14 +1,43 @@
 # Review Runes
 
-Two independent VS Code extensions for following a change across files and
-keeping track of what you still need to review.
+Follow a change across files and keep track of what you still need to
+review. Use the browser view or either VS Code extension independently.
 
 - [Semantic Views](semantic-views/) turns SVG diagrams into clickable
   walkthroughs. Select a node to open the relevant source or diff.
 - [Review Staging](review-staging/) lets you mark lines, hunks, or files as
   reviewed without touching your Git staging area.
 
-## Start a review
+## Browser
+
+From this repository, with Node.js 22+ and Git:
+
+```sh
+cd review-view
+npm ci
+npm start -- /path/to/worktree origin/main
+```
+
+Open the printed loopback URL. Omit the base ref to use the worktree's
+`.vscode/review.json`. This is a standalone browser view, not a registered
+Copilot canvas. For a remote checkout, forward the port over SSH and keep
+the URL path. The server and Git state stay on the checkout machine.
+
+In **Files**, names navigate and checkboxes review whole files. In **Full
+diff**, hover a change for its gutter checkmark or click or drag line numbers first
+to review just those lines. [Browser review stories](review-view/USER-STORIES.md)
+cover navigation, partial review and reopening.
+
+**Remaining** and **Reviewed (reverse)** isolate one file's outstanding
+or accepted changes. Use them if an update no longer lines up with the
+full diff. **Source** shows committed HEAD. Refresh picks up new commits,
+diagrams and marks from other windows without replaying stale selections.
+
+For the Git and browser checks, run `npm test` in `review-view` after
+`npx playwright install chromium` or with `CHROMIUM_PATH` set to a local
+Chromium executable.
+
+## VS Code
 
 Open a Git worktree root as the first folder in a trusted workspace.
 Create `.vscode/review.json` with `{"base":"origin/main"}` (or another
@@ -20,14 +49,20 @@ Saving the file starts or reloads the review. VS Code's Git extension tracks
 commits and branch switches. Without it, resave the config to refresh.
 Remove the file to stop; recreating it resumes the review.
 
-Progress lives in a separate index and JSON metadata under the worktree's
-Git directory, keyed by branch and configured base ref (by commit for detached
-HEAD). New commits are compared against the content already reviewed, including
-partial hunks. Files that leave the diff or whose merge-base content changes
-lose their marks. No config is needed for source-only diagrams.
+## Progress
+
+Both clients use a local Git ref under `refs/review-runes/`, keyed by branch
+and configured base ref (by commit for detached HEAD). Checkpoints are shared
+by worktrees of this clone, not backed up or synced to other clones. Neither
+the working tree nor the staging area changes.
+
+Remaining changes compare the reviewed tree directly to HEAD. When the merge
+base changes, Git carries independent marks forward with a three-way merge
+(`git merge-tree --merge-base`). Conflicting files reopen. Files that leave
+the diff lose their marks.
 
 The [sem-review skill](skills/sem-review/SKILL.md) shows agents how to
 create diagrams in `.vscode/semantic-views/`. Following a link never marks
-code as reviewed.
+code as reviewed. Source-only diagrams in VS Code need no review config.
 
 [MIT License](LICENSE)
