@@ -1,84 +1,152 @@
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const {createHash} = require('node:crypto');
+const {createHash, randomUUID} = require('node:crypto');
 
 function run(cwd, args, env = process.env, input) {
   return execFileSync('git', args, {cwd, env, input, encoding:'utf8', stdio:'pipe', maxBuffer:16*1024*1024});
 }
 
-exports.review = function review(cwd) {
-  const config = path.join(cwd,'.vscode','review.json');
-  if (!fs.existsSync(config)) return;
-  const ref = JSON.parse(fs.readFileSync(config,'utf8'))?.base;
+exports.review = function review(cwd, ref) {
+  if (ref === undefined) {
+    const config = path.join(cwd,'.vscode','review.json');
+    if (!fs.existsSync(config)) return;
+    ref = JSON.parse(fs.readFileSync(config,'utf8'))?.base;
+  }
   if (typeof ref !== 'string' || !ref.trim()) throw Error('Expected a Git ref in "base".');
   if (run(cwd,['rev-parse','--show-prefix']).trimEnd())
     throw Error('Open the Git worktree root as the first workspace folder.');
   const head = run(cwd,['rev-parse','--verify','HEAD^{commit}']).trim();
-  const tip = run(cwd,['rev-parse','--verify','--end-of-options',`${ref}^{commit}`]).trim();
-  const base = run(cwd,['merge-base',tip,head]).trim();
+  function mergeBase() {
+    const tip = run(cwd,['rev-parse','--verify','--end-of-options',`${ref}^{commit}`]).trim();
+    return run(cwd,['merge-base',tip,head]).trim();
+  }
+  const base = mergeBase();
   const gitDir = run(cwd,['rev-parse','--absolute-git-dir']).trimEnd();
   const branch = run(cwd,['branch','--show-current']).trimEnd() || head;
   const id = createHash('sha256').update(JSON.stringify([branch,ref])).digest('hex');
-  const index = path.join(gitDir, `review-${id}.index`);
-  const metadata = `${index}.json`;
-  const env = {...process.env, GIT_INDEX_FILE:index, GIT_LITERAL_PATHSPECS:'1'};
+  const reviewRef = `refs/review-runes/${id}`;
+  const env = {...process.env, GIT_LITERAL_PATHSPECS:'1'};
   function git(args, input) {
     return run(cwd,args,env,input);
   }
-  const allowed = new Set(git(['diff','--no-renames','--name-only','-z',base,head,'--']).split('\0').filter(Boolean));
-  const files = rev => git(['diff','--no-renames','--cached','--name-only','-z',rev,'--']).split('\0').filter(Boolean);
-  const previous = fs.existsSync(metadata) && JSON.parse(fs.readFileSync(metadata,'utf8'));
-  if (!previous || !fs.existsSync(index)) {
-    git(['read-tree', base]);
-  } else if (previous.head !== head || previous.base !== base) {
-    // Only carry reviewed content where the comparison still has the same starting point.
-    const changedBase = new Set(previous.base === base ? [] :
-      git(['diff','--no-renames','--name-only','-z',previous.base,base,'--']).split('\0'));
-    const reset = files(base).filter(file => !allowed.has(file) || changedBase.has(file));
-    if (reset.length) git(['restore','--staged',`--source=${base}`,'--pathspec-from-file=-','--pathspec-file-nul'],
-      reset.join('\0')+'\0');
+  // The ref is the only shared mutable state. Each writer builds its own tree.
+  function editTree(tree, edit) {
+    const index = path.join(gitDir,`review-${randomUUID()}.index`);
+    const indexed = (args,input) => run(cwd,args,{...env,GIT_INDEX_FILE:index},input);
+    try {
+      indexed(['read-tree',tree]);
+      edit(indexed);
+      return indexed(['write-tree']).trim();
+    } finally {
+      fs.rmSync(index,{force:true});
+    }
   }
-  if (!previous || previous.head !== head || previous.base !== base) {
-    const temp = `${metadata}.${process.pid}`;
-    fs.writeFileSync(temp,JSON.stringify({branch,ref,base,head}));
-    fs.renameSync(temp,metadata);
+
+  const readRef = () => git(['for-each-ref','--format=%(objectname) %(parent)',reviewRef]).trim().split(' ');
+  let [checkpoint,previousBase] = readRef();
+  const stale = () => Object.assign(Error('Checkout changed or review updated. Reopen the review diff.'),{code:'STALE_REVIEW'});
+  function save(tree, from = base) {
+    // First parent records the merge base. Pin the head and earlier marks against GC.
+    const parents = new Set([from,head,checkpoint].filter(Boolean));
+    const next = git(['-c','user.name=Review Runes','-c','user.email=review@localhost',
+      'commit-tree','--no-gpg-sign',tree,...[...parents].flatMap(p=>['-p',p]),
+      '-m',`Review ${branch} against ${ref}`]).trim();
+    if ((git(['branch','--show-current']).trimEnd() || head) !== branch || mergeBase() !== base)
+      throw stale();
+    try {
+      git(['update-ref','--stdin'], `verify HEAD ${head}\noption no-deref\n` +
+        `update ${reviewRef} ${next} ${checkpoint || '0'.repeat(head.length)}\n`);
+    } catch (error) {
+      if (readRef()[0] !== checkpoint || git(['rev-parse','HEAD']).trim() !== head) throw stale();
+      throw error;
+    }
+    checkpoint = next;
   }
-  function text(file, rev = '') {
+
+  const legacy = path.join(gitDir,`review-${id}.index`);
+  if (!checkpoint && fs.existsSync(legacy)) {
+    previousBase = JSON.parse(fs.readFileSync(`${legacy}.json`,'utf8')).base;
+    save(run(cwd,['write-tree'],{...env,GIT_INDEX_FILE:legacy}).trim(),previousBase);
+  }
+  const changed = (a,b) => git(['diff','--no-renames','--name-only','-z',a,b,'--']).split('\0').filter(Boolean);
+  const allowed = new Set(changed(base,head));
+  const files = rev => changed(checkpoint || base,rev);
+  if (checkpoint) {
+    let tree = checkpoint;
+    const conflicts = new Set();
+    if (previousBase !== base) {
+      // Move reviewed changes onto the new base, never merge in unreviewed HEAD.
+      const merge = ['merge-tree','--write-tree','--name-only','--no-messages','-z',
+        `--merge-base=${previousBase}`,checkpoint,base];
+      try {
+        tree = git(merge).split('\0')[0].trim();
+      } catch (error) {
+        if (error.status !== 1) throw error;
+        const [merged,...paths] = error.stdout.split('\0').filter(Boolean);
+        if (!paths.length) throw error;
+        tree = merged;
+        for (const file of paths) conflicts.add(file);
+      }
+    }
+    const reset = changed(base,tree).filter(file => !allowed.has(file) || conflicts.has(file));
+    if (reset.length) tree = editTree(tree,indexed => indexed(
+      ['restore','--staged',`--source=${base}`,'--pathspec-from-file=-','--pathspec-file-nul'],
+      reset.join('\0')+'\0'));
+    if (tree !== checkpoint) save(tree);
+  }
+
+  function patch(file, rev, context = 3, from = checkpoint || base) {
     if (!allowed.has(file)) throw Error('File is outside this review.');
-    const entry = rev ? git(['ls-tree',rev,'--',file]) : git(['ls-files','--stage','--',file]);
+    return git(['diff','--no-color','--no-renames','--no-textconv','--no-ext-diff','--inter-hunk-context=0',
+      '--src-prefix=a/','--dst-prefix=b/',`-U${context}`,from,rev,'--',file]);
+  }
+  const source = file => git(['cat-file','blob',`${head}:${file}`]);
+  function text(file, rev = checkpoint || base) {
+    if (!allowed.has(file)) throw Error('File is outside this review.');
+    const entry = git(['ls-tree',rev,'--',file]);
     return entry ? git(['show',`${rev}:${file}`]) : '';
   }
   function set(file, rev, value) {
-    if (git(['rev-parse','HEAD']).trim() !== head ||
-        (git(['branch','--show-current']).trimEnd() || head) !== branch)
-      throw Error('Checkout changed. Reopen the review diff.');
-    const target = text(file, rev);
-    if (value === undefined || value === target) {
-      git(['restore','--staged',`--source=${rev}`,'--',file]);
-    } else {
-      const oid = git(['hash-object','-w','--stdin'],value).trim();
-      const entry = git(['ls-files','--stage','--',file]) || git(['ls-tree',rev,'--',file]);
-      git(['update-index','--add','--cacheinfo',entry.split(' ')[0],oid,file]);
-    }
+    if (!allowed.has(file) || (rev !== head && rev !== base)) throw Error('Outside this review.');
+    const tree = editTree(checkpoint || base,indexed => {
+      if (value === undefined || value === text(file,rev)) {
+        indexed(['restore','--staged',`--source=${rev}`,'--',file]);
+      } else {
+        const oid = git(['hash-object','-w','--stdin'],value).trim();
+        const entry = indexed(['ls-files','--stage','--',file]) || git(['ls-tree',rev,'--',file]);
+        indexed(['update-index','--add','--cacheinfo',entry.split(' ')[0],oid,file]);
+      }
+    });
+    save(tree);
   }
-  function stageRange(file, rev, first, last) {
+  function stageRange(file, rev, first, last, side) {
     const original = text(file);
     const lines = original.split(/(?<=\n)/);
     const desired = text(file,rev).split(/(?<=\n)/);
-    const diff = git(['diff','--cached','-R','-U0','--no-color',rev,'--',file]);
+    const diff = patch(file,rev,0);
     const hunks = [...diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)];
+    const oldSide = side === 'deletions';
     for (const [,a,n='1',b,m='1'] of hunks.reverse()) {
-      const start = +b + (+m ? 0 : 1);
-      if (start > (last ?? first) || start + Math.max(1,+m) <= first) continue;
+      const oldIndex = +a - (+n ? 1 : 0);
+      const newIndex = +b - (+m ? 1 : 0);
+      const start = (oldSide ? oldIndex : newIndex) + 1;
+      const count = oldSide ? +n : +m;
+      // An inline editor anchors a deletion below it; Pierre supplies the actual side.
+      if (!count && side) continue;
+      if (start > (last ?? first) || start + Math.max(1,count) <= first) continue;
       const from = last ? Math.max(first-start,0) : 0;
-      const to = last ? Math.min(last-start+1,+m) : +m;
-      if (+n && (from || to < +m)) throw Error('Select the entire replacement or use a single cursor.');
-      lines.splice(+a - (+n ? 1 : 0),+n,...desired.slice(start-1+from,start-1+to));
+      const to = last ? Math.min(last-start+1,count) : count;
+      if (+n && +m && (from || to < count)) throw Error('Select the entire replacement or mark the change.');
+      if (oldSide)
+        lines.splice(oldIndex+from,to-from,...desired.slice(newIndex,newIndex + +m));
+      else
+        lines.splice(oldIndex,+n,...desired.slice(newIndex+from,newIndex+to));
     }
     const result = lines.join('');
     if (result === original) throw Error('Place the cursor on a change or immediately below a deletion.');
     set(file,rev,result);
   }
-  return {files, text, set, stageRange, base, head, allowed, ref, id};
+  return {files, text, source, patch, set, stageRange, base, head, allowed, ref, id,
+    get version() {return checkpoint || base;}};
 };
