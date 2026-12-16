@@ -54,6 +54,6 @@ diff and pick the next file myself.
 
 I’m returning to a review. In **Files**, a dash means partly reviewed;
 completed files are under **Reviewed**. I click a filename, not its checkbox.
-In **Full diff**, I can tell which additions and deletions I’ve reviewed
+In the diff, I can tell which additions and deletions I’ve reviewed
 from the checks beside their line numbers, without hovering or changing
-progress. **Remaining** isolates what I still need to read.
+progress.

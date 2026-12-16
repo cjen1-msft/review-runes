@@ -9,8 +9,7 @@ const compact = matchMedia('(max-width:720px)');
 const parse = patch => parsePatchFiles(patch,{disableLineMatching:true,throwOnError:true}).flatMap(p=>p.files);
 const files = new Map();
 let state, maps, pending, anchor, busy = false;
-const mode = () => el('mode').value;
-const current = () => mode() === 'full' ? branch : detail;
+const current = () => el('code').hidden ? detail : branch;
 const verb = mode => mode === 'remaining' ? 'Review' : 'Reopen';
 
 function notice(text = '',error = false) {
@@ -126,8 +125,7 @@ function selected() {
 }
 
 function parts(file) {
-  if (mode() === 'full') return files.get(file)?.parts;
-  return detail.getItem(file)?.parts;
+  if (current() === branch) return files.get(file)?.parts;
 }
 
 function updateActions() {
@@ -139,7 +137,7 @@ function updateActions() {
   if (action) el('change').textContent = `${label} change (-${block.deletions} +${block.additions})`;
   el('lines').hidden = !action || !!replacement;
   el('lines').textContent = `${label} ${action?.first === action?.last ? 'line' : 'selection'}`;
-  el('hint').textContent = busy ? 'Saving...' : mode() === 'source' ? 'Source at HEAD' : replacement
+  el('hint').textContent = busy ? 'Saving...' : current() === detail ? 'Source at HEAD' : replacement
     ? 'Replacements include both sides.' : 'Hover a change. Click or drag line numbers to select lines.';
 }
 
@@ -255,8 +253,6 @@ async function show(file,view='full',line) {
   if (compact.matches) browse(false);
   notice();
   setPath(file);
-  el('mode').value = view;
-  el('mode').disabled = !files.has(file);
   el('code').hidden = view !== 'full';
   el('detail').hidden = view === 'full';
   const code = current();
@@ -268,23 +264,17 @@ async function show(file,view='full',line) {
     if (view === 'full') {
       item = files.get(file)?.item;
       if (!item) throw Error(`Not in the branch diff: ${file}`);
-      if (!files.get(file).parts) notice('This checkpoint differs from the branch. Use Remaining or Reviewed for individual changes.');
+      if (!files.get(file).parts) notice('Saved marks no longer align with this diff. Only whole-file review is available.');
       if (branch.getItem(file)) item = branch.getItem(file);
       else branch.setItems([]);
     } else {
       detail.setItems([]);
       const value = await read(`file?${new URLSearchParams({file,mode:view})}`,signal);
       if (signal.aborted) return;
-      if (value.patch === '') return notice('No changes in this comparison.');
-      if (view === 'source') {
-        const contents = value.contents;
-        if (contents.includes('\0')) throw Error('Binary source cannot be displayed.');
-        if (line && line > contents.split(/(?<=\n)/).length) throw Error(`No line ${line} in ${file}.`);
-        item = {id:file,type:'file',file:{name:file,contents}};
-      } else {
-        item = itemFor(file,value.patch);
-        if (item.fileDiff) item.parts = blocks(item.fileDiff).map(b=>({...b,mode:view}));
-      }
+      const contents = value.contents;
+      if (contents.includes('\0')) throw Error('Binary source cannot be displayed.');
+      if (line && line > contents.split(/(?<=\n)/).length) throw Error(`No line ${line} in ${file}.`);
+      item = {id:file,type:'file',file:{name:file,contents}};
     }
     const diff = item.fileDiff;
     if (diff?.isPartial && diff.type === 'change') {
@@ -307,7 +297,6 @@ async function show(file,view='full',line) {
     if (!signal.aborted) notice(error.message,true);
   }
 }
-el('mode').onchange = () => show(el('path').title,mode());
 
 function apply(file,action,scope) {
   const {mode,side,first,last,change} = action;
@@ -325,7 +314,6 @@ for (const scope of ['lines','change']) el(scope).onclick = () => {
 function lock(locked) {
   busy = locked;
   el('refresh').disabled = el('sidebar').inert = el('code').inert = el('detail').inert = locked;
-  el('mode').disabled = locked || !files.has(el('path').title);
   updateActions();
 }
 
@@ -349,8 +337,6 @@ async function mark(file,action) {
     lock(false);
   }
   if (problem) return refresh(problem);
-  if (mode() !== 'full' && mode() !== 'source' && el('path').title === file)
-    return show(file,mode());
   repaint();
 }
 

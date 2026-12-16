@@ -23,14 +23,12 @@ Open the printed loopback URL. Omit the base ref to use the worktree's
 Copilot canvas. For a remote checkout, forward the port over SSH and keep
 the URL path. The server and Git state stay on the checkout machine.
 
-In **Files**, names navigate and checkboxes review whole files. In **Full
-diff**, hover a change for its gutter checkmark or click or drag line numbers first
+In **Files**, names navigate and checkboxes review whole files. In the
+diff, hover a change for its gutter checkmark or click or drag line numbers first
 to review just those lines. [Browser review stories](review-view/USER-STORIES.md)
 cover navigation, partial review and reopening.
 
-**Remaining** and **Reviewed (reverse)** isolate one file's outstanding
-or accepted changes. Use them if an update no longer lines up with the
-full diff. **Source** shows committed HEAD. Refresh picks up new commits,
+Diagram links can also open read-only source at HEAD. Refresh picks up new commits,
 diagrams and marks from other windows without replaying stale selections.
 
 For the Git and browser checks, run `npm test` in `review-view` after
