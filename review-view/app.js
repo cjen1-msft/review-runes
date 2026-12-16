@@ -222,8 +222,8 @@ function viewer(id) {
     },
     unsafeCSS:`[data-column-number]{min-width:calc(5ch + 24px)}
       [data-gutter-utility-slot]{left:0!important;right:auto!important;width:20px!important}
-      [data-column-number][data-done]::before{content:'✓';position:absolute;inset:0 auto 0 0;
-        width:20px;display:grid;place-items:center;font:bold 14px/1 system-ui;color:light-dark(#166534,#86efac)}
+      [data-column-number][data-done]::before{content:'✓';position:absolute;top:0;left:0;
+        width:20px;text-align:center;font:bold 14px system-ui;line-height:inherit;color:light-dark(#166534,#86efac)}
       [data-column-number][data-linked]{background:#235f9b;color:white}
       [data-line][data-linked]{box-shadow:inset 0 0 0 1px #408bd0;background-color:#408bd01c}`
   });

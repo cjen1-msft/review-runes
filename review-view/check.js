@@ -190,6 +190,13 @@ async function check() {
     await container('wide.txt').locator('.check').click();
     await page.locator('#status').filter({hasText:'without retrying'}).waitFor();
     assert.ok(await tick('wide.txt').isChecked());
+    const firstTick = container('wide.txt').locator('[data-column-number="1"][data-done]');
+    await firstTick.waitFor();
+    assert.ok(await firstTick.evaluate(cell=>{
+      const tick = getComputedStyle(cell,'::before');
+      const lineHeight = parseFloat(getComputedStyle(cell).lineHeight);
+      return cell.clientHeight > lineHeight && parseFloat(tick.top)+parseFloat(tick.height) <= lineHeight;
+    }));
     assert.equal(git('ls-files','--stage'),index);
     assert.deepEqual(errors,[]);
     await page.close();
