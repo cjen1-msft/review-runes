@@ -44,7 +44,7 @@ exports.review = function review(cwd, ref) {
   }
 
   const readRef = () => git(['for-each-ref','--format=%(objectname) %(parent)',reviewRef]).trim().split(' ');
-  let [checkpoint,previousBase] = readRef();
+  let [checkpoint,previousBase,previousHead] = readRef();
   const stale = () => Object.assign(Error('Checkout changed or review updated. Reopen the review diff.'),{code:'STALE_REVIEW'});
   function save(tree, from = base) {
     // First parent records the merge base. Pin the head and earlier marks against GC.
@@ -87,6 +87,14 @@ exports.review = function review(cwd, ref) {
         if (!paths.length) throw error;
         tree = merged;
         for (const file of paths) conflicts.add(file);
+      }
+    } else if (previousHead && previousHead !== head && head !== base) {
+      // Same base but rewritten history: start empty, preserving the old tree as a parent.
+      try {
+        git(['merge-base','--is-ancestor',previousHead,head]);
+      } catch (error) {
+        if (error.status !== 1) throw error;
+        tree = git(['rev-parse',`${base}^{tree}`]).trim();
       }
     }
     const reset = changed(base,tree).filter(file => !allowed.has(file) || conflicts.has(file));

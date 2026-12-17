@@ -124,3 +124,8 @@ completed files are under **Reviewed**. I click a filename, not its checkbox.
 In the diff, I can tell which additions and deletions I’ve reviewed
 from the checks beside their line numbers, without hovering or changing
 progress.
+
+New commits keep my checkpoint. When the merge base moves, Git merges
+reviewed changes onto it and reopens conflicted files. If the branch tip
+is rewritten on the same base, the active review starts empty. The old
+checkpoint remains in the private review history, separate from my index.

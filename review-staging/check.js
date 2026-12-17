@@ -145,6 +145,17 @@ try {
   assert.deepEqual(migrated.files(migrated.head),[]);
   migrated.set('a',migrated.base);
   assert.deepEqual(open().files(migrated.head),['a']);
+  git('switch','-c','rewritten');
+  const original = open();
+  original.set('a',original.head);
+  write('a','replacement\nupstream\nindependent\n');
+  git('commit','--amend','-m','replace tip','--','a');
+  const rewritten = open();
+  assert.equal(rewritten.base,original.base);
+  assert.deepEqual(rewritten.files(rewritten.base),[]);
+  assert.deepEqual(rewritten.files(rewritten.head),['a']);
+  assert.equal(open().version,rewritten.version);
+  assert.equal(git('show',`${original.version}:a`),original.text('a',original.head));
   fs.unlinkSync(`${cwd}/.vscode/review.json`);
   assert.equal(open(),undefined);
 } finally {
