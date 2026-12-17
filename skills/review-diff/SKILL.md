@@ -15,8 +15,10 @@ the whole PR. Create diagrams for useful views:
   its proof. Label arrows with short events and draw the return edge.
   What survived rollback? Return to that state, not necessarily startup.
 - Behaviour diff: verify both versions under the same conditions.
-  Distinguish preflight from later failures. Use rows for independent
-  cases or side-by-side graphs for flows and cycles.
+  Distinguish preflight from later failures. Draw each flow explicitly
+  in a DOT cluster with distinct node IDs, e.g.
+  `subgraph cluster_old { label="Before"; color=red; ... }`
+  and a green `After` cluster.
 
 Use short prose, not symbol names. Pick exact one-based statements with
 `git grep -n ... HEAD -- <files>`; never link punctuation, comments or

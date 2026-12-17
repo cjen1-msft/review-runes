@@ -18,25 +18,13 @@ svg.dot{margin:auto;height:auto;max-width:100%}
 .dot text{fill:CanvasText;font-family:Arial,sans-serif}
 .dot .node text{font-size:13px}
 .dot .edge text{font-size:11px}
-.graphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-items:start}
-.graphs svg.dot{margin:0 auto}
-.graphs svg:first-child .node path{fill:light-dark(#ffebe9,#462225)}
-.graphs svg:last-child .node path{fill:light-dark(#dafbe1,#143825)}
 .dot .cluster text{font-size:12px;paint-order:stroke;stroke:Canvas;stroke-width:4px}
-.dot .cluster path,.dot .edge path,.dot .edge polygon{stroke:#8595aa}
+.dot .edge path,.dot .edge polygon{stroke:#8595aa}
 .dot .edge polygon{fill:#8595aa}
 .dot .node path{fill:light-dark(#f4f8fe,#192839);stroke:#8098b7}
 .dot [role=button]{cursor:pointer}
 .dot [role=button] text,.dot [data-file] text:first-of-type{fill:light-dark(#20589a,#9ccaff);font-weight:bold}
 .dot .node:is(:hover,[aria-current]) path{fill:light-dark(#dbeaff,#284b72)}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;margin:0 0 10px;
-  background:none;padding:0;border:0;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere}
-.pair>*{padding:7px;border-radius:5px}
-.pair>:first-child{background:light-dark(#ffebe9,#462225)}
-.pair>:nth-child(2){background:light-dark(#dafbe1,#143825)}
-.pair code{grid-column:1/-1;padding:2px;text-align:center;font-size:11px}
-button.pair{cursor:pointer}
-button.pair:is(:hover,[aria-current]){outline:2px solid #408bd0;border-radius:6px}
 </style>
 <header><select aria-label="Diagram"></select></header>
 <main></main>
@@ -71,53 +59,13 @@ function draw(step) {
   }
   display(current);
 }
-function compare({rows,columns}) {
-  const {title,step} = api.getState();
-  main.replaceChildren();
-  const header = document.createElement('div');
-  header.className = 'pair';
-  header.innerHTML = '<b>Before</b><b>After</b>';
-  main.append(header);
-  if (columns) {
-    const graphs = document.createElement('div');
-    graphs.className = 'graphs';
-    main.append(graphs);
-    for (const column of columns) graphs.append(diagramSVG(column));
-    return;
-  }
-  rows.forEach(({before,after,file,line},i)=>{
-    const row = document.createElement('button');
-    row.className = 'pair';
-    row.title = `${file}:${line}`;
-    Object.assign(row.dataset,{file,line,open:'review'});
-    for (const text of [before,after]) {
-      const cell = document.createElement('span');
-      cell.textContent = text;
-      row.append(cell);
-    }
-    const location = document.createElement('code');
-    location.textContent = row.title.split('/').pop();
-    row.append(location);
-    if (i===step) row.setAttribute('aria-current','step');
-    row.onclick = ()=>{
-      main.querySelector('[aria-current]')?.removeAttribute('aria-current');
-      row.setAttribute('aria-current','step');
-      api.setState({title,step:i});
-      api.postMessage({target:{file,line:Number(line),open:'review'}});
-    };
-    main.append(row);
-  });
-}
 function display(result) {
-  if (result.rows || result.columns) return compare(result);
-  main.replaceChildren(diagramSVG(result));
-}
-function diagramSVG(result) {
   const {title:diagram,step} = api.getState();
   const svg = new DOMParser().parseFromString(result.svg,'image/svg+xml').documentElement;
   const ns = 'http://www.w3.org/2000/svg';
   if (svg.localName !== 'svg' || svg.namespaceURI !== ns) {
-    return 'Invalid SVG. Check the XML and SVG namespace.';
+    main.textContent = 'Invalid SVG. Check the XML and SVG namespace.';
+    return;
   }
   const tags = new Set('svg g title desc defs marker path rect circle ellipse line polyline polygon text tspan linearGradient radialGradient stop clipPath mask pattern'.split(' '));
   for (const node of [svg,...svg.querySelectorAll('*')]) {
@@ -173,7 +121,7 @@ function diagramSVG(result) {
     node.addEventListener('click',jump);
     node.addEventListener('keydown',e=>{if(e.key==='Enter') jump(e)});
   });
-  return svg;
+  main.replaceChildren(svg);
 }
 select.onchange = () => {draw(); main.scrollTo(0,0)};
 window.onmessage = ({data}) => {

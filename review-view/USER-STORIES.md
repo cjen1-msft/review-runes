@@ -50,18 +50,26 @@ digraph {
 }
 ```
 
-For independent comparisons, use paired nodes without edges for a table.
-Add edges to draw two graphs instead. Shared edges appear in both columns;
-use `side=before` or `side=after` for a branch or loop unique to one.
-Omit the corresponding text for a state that doesn't exist on one side.
-Click either side to open the indicated HEAD line.
+For comparisons, draw both paths explicitly with distinct node IDs.
+Graphviz lays out the clusters. Click either path to open the indicated
+HEAD line. To stack independent cases without implying a transition,
+connect them with `[style=invis]`.
 
 ```dot
 digraph {
-  send [before="Send once" after="Send" file="src/start.cpp" line=12]
-  busy [before="Give up" after="Wait" file="src/start.cpp" line=42]
-  send -> busy [label="Busy"]
-  busy -> send [side=after label="Retry"]
+  subgraph cluster_old {
+    label="Before"; color=red
+    once [label="Send once" file="src/start.cpp" line=12]
+    stop [label="Give up" file="src/start.cpp" line=42]
+    once -> stop [label="Busy"]
+  }
+  subgraph cluster_new {
+    label="After"; color=green
+    send [label="Send" file="src/start.cpp" line=12]
+    wait [label="Wait" file="src/start.cpp" line=42]
+    send -> wait [label="Busy"]
+    wait -> send [label="Retry"]
+  }
 }
 ```
 

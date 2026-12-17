@@ -20,10 +20,6 @@ digraph {
 Clicks open the diff at a repo-relative file and one-based HEAD line.
 Add `open="source"` for unchanged files.
 
-For red/green comparisons replace `label` on nodes with `before="Reject"
-after="Queue"`. No edges gives rows. Edges draw both graphs unless scoped:
-`b -> a [side=after label="retry"]`. Omit absent sides on nodes.
-
 Run `bash <skill-dir>/open [base-ref]` in the checkout to start or reuse
 the viewer. For open-only requests skip diagram creation. Never mark reviews.
 Return the printed URL, the key insight and where to click in Diagrams.

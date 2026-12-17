@@ -47,16 +47,18 @@ async function check() {
       subgraph cluster_start { label="Start"; a [label="Addition" file="${file}" line=2] }
       a -> b
     }`);
-    write('.vscode/semantic-views/Zpair.dot',`digraph {
-      a [before="Old A" after="New A" file="${file}" line=14]
-    }`);
     write('.vscode/semantic-views/Zloop.dot',`digraph {
-      a [before="Old A" after="New A" file="${file}" line=2]
-      b [before="Stop" after="Pause" file="${file}" line=14]
-      c [after="Resume" file="${file}" line=2]
-      a -> b
-      b -> b [side=before label="Stay"]
-      b -> c -> a [side=after label="Retry"]
+      subgraph cluster_old {
+        label="Before"; color="#cc3344"
+        a [label="Old A" file="${file}" line=2]
+        a -> stop [style=invis]
+      }
+      subgraph cluster_new {
+        label="After"; color="#338844"
+        b [label="Pause" file="${file}" line=14]
+        b -> resume
+        resume -> b [label="Retry"]
+      }
     }`);
     server = await start(cwd,'main');
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
@@ -121,23 +123,16 @@ async function check() {
     fs.unlinkSync(path.join(cwd,extra));
     await map.getByText('First addition').waitFor();
     assert.equal(await sample.locator('[data-linked][data-line="2"]').count(),1);
-    await map.locator('select').selectOption({label:'Zpair.dot'});
-    const pair = map.locator('button.pair');
-    assert.deepEqual(await pair.locator('span').allTextContents(),['Old A','New A']);
-    await pair.click();
-    await sample.locator('[data-linked][data-line="14"]').waitFor();
     await map.locator('select').selectOption({label:'Zloop.dot'});
-    const graphs = map.locator('.graphs svg');
-    await graphs.last().locator('.node').first().waitFor();
-    assert.deepEqual(await graphs.first().locator('.edge text').allTextContents(),['Stay']);
-    assert.deepEqual(await graphs.last().locator('.edge text').allTextContents(),['Retry','Retry']);
-    assert.equal(await graphs.first().locator('.node').count(),2);
-    assert.equal(await graphs.last().locator('.edge').count(),3);
-    await graphs.first().getByText('Old A').click();
-    await sample.locator('[data-linked][data-line="2"]').waitFor();
-    await graphs.last().getByText('Pause').click();
+    await map.getByText('Retry').waitFor();
+    assert.deepEqual(await map.locator('.cluster path').evaluateAll(paths=>paths.map(p=>p.getAttribute('stroke'))),
+      ['#cc3344','#338844']);
+    assert.equal(await map.locator('.edge').count(),2);
+    await map.getByText('Pause').click();
     await sample.locator('[data-linked][data-line="14"]').waitFor();
-    assert.equal(await graphs.locator('[aria-current]').count(),1);
+    await map.getByText('Old A').click();
+    await sample.locator('[data-linked][data-line="2"]').waitFor();
+    assert.equal(await map.locator('[aria-current]').count(),1);
     await map.locator('select').selectOption({label:'Walk'});
     assert.equal(await page.locator('#code diffs-container').count(),1);
     assert.equal(await sample.locator('[data-expand-button]').count(),0);
