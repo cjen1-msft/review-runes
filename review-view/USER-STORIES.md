@@ -34,8 +34,8 @@ click a filename to jump to its changes. In **Diagrams**, a step takes me to
 the linked line or read-only source. Within a file the highlight moves
 without scrolling if the line is visible. I see one file at a time, with all
 unchanged context visible. Long lines wrap to fit the pane without changing
-line numbers. When I scroll past a function’s opening line, a sticky row under
-the file header shows that function’s opening line and disappears once the
+line numbers. In both diffs and read-only source, when I scroll past a function’s
+opening line, a sticky row shows that line and disappears once the
 opening line is visible again or I leave the function. The minimap on the right shows additions,
 deletions and my position. I can click or drag to move without marking anything.
 

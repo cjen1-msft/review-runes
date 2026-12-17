@@ -76,7 +76,10 @@ async function documentFor(r, params) {
   if (!file || file.includes('\0') || path.isAbsolute(file) || file.split('/').includes('..'))
     throw Error('Expected a repository-relative path.');
   const mode = params.get('mode');
-  if (mode === 'source') return {contents:r.source(file)};
+  if (mode === 'source') {
+    const contents = r.source(file);
+    return {contents,functions:{oldSpans:[],newSpans:await extractFunctions(file,contents)}};
+  }
   if (!['remaining','reviewed','full'].includes(mode)) throw Error('Unknown view.');
   const from = mode === 'full' ? r.base : r.version;
   const to = mode === 'reviewed' ? r.base : r.head;

@@ -259,7 +259,7 @@ function viewer(target, isDetail = false) {
     onPostRender:(element,instance,phase,ctx)=>{
       if (phase !== 'unmount') {
         decorate({element,instance,item:ctx.item});
-        if (!isDetail && container === activePane) scheduleSticky();
+        if (isDetail || container === activePane) scheduleSticky();
       }
     },
     unsafeCSS:`[data-column-number]{min-width:calc(5ch + 24px)}
@@ -276,6 +276,8 @@ const emptyPane = activePane;
 const emptyCode = viewer(emptyPane);
 branch = emptyCode;
 const detail = viewer('detail',true);
+let sourceSpans;
+el('detail').addEventListener('scroll',scheduleSticky,{passive:true});
 const overview = minimap(el('minimap'));
 const mountedPanes = createMountedCache({
   dispose(key, entry) {
@@ -297,20 +299,15 @@ function hideSticky() {
   fnSticky.hidden = true;
 }
 
-function spansFor(entry) {
-  return entry.fnSpans || null;
-}
-
 function updateSticky() {
   stickyRaf = 0;
-  if (el('code-host').hidden || activePane === emptyPane || !path) return hideSticky();
-  const entry = mountedPanes.get(path);
-  if (!entry || entry.pane !== activePane) return hideSticky();
-  const spans = spansFor(entry);
+  const source = current() === detail;
+  const pane = source ? el('detail') : activePane;
+  const spans = source ? sourceSpans : mountedPanes.get(path)?.fnSpans;
   if (!spans || (!spans.oldSpans.length && !spans.newSpans.length)) return hideSticky();
-  const root = activePane.querySelector('diffs-container')?.shadowRoot;
+  const root = pane.querySelector('diffs-container')?.shadowRoot;
   if (!root) return hideSticky();
-  const paneRect = activePane.getBoundingClientRect();
+  const paneRect = pane.getBoundingClientRect();
   const header = root.querySelector('[data-diffs-header]');
   const headerHeight = header ? Math.max(0, Math.round(header.getBoundingClientRect().bottom - paneRect.top)) : 0;
   const clipTop = paneRect.top + headerHeight;
@@ -335,7 +332,7 @@ function updateSticky() {
   if (key === stickyKey) return;
   stickyKey = key;
   fnSticky.style.top = `${headerHeight}px`;
-  fnSticky.style.right = `${Math.max(0, activePane.offsetWidth - activePane.clientWidth)}px`;
+  fnSticky.style.right = `${Math.max(0, pane.offsetWidth - pane.clientWidth)}px`;
   fnLineEl.textContent = String(span.startLine);
   fnTextEl.textContent = span.text;
   fnSticky.hidden = false;
@@ -434,9 +431,11 @@ async function show(file,view='full',line) {
     anchor = {file,line};
     code.scrollTo({type:'line',id:file,lineNumber:line,side:view === 'full' ? 'additions' : undefined,align:'nearest'});
     syncLinked(code,line);
-    if (view === 'full') scheduleSticky();
+    scheduleSticky();
     return;
   }
+  hideSticky();
+  sourceSpans = undefined;
   if (view === 'full' && mountedPanes.has(file)) {
     const entry = mountedPanes.touch(file);
     if (line && entry.item.fileDiff && line > entry.item.fileDiff.additionLines.length)
@@ -498,6 +497,7 @@ async function show(file,view='full',line) {
       const contents = value.contents;
       if (contents.includes('\0')) throw Error('Binary source cannot be displayed.');
       if (line && line > contents.split(/(?<=\n)/).length) throw Error(`No line ${line} in ${file}.`);
+      sourceSpans = value.functions;
       item = {id:file,type:'file',file:{name:file,contents}};
     }
     const diff = item.fileDiff;
@@ -543,6 +543,7 @@ async function show(file,view='full',line) {
         : {type:'item',id:file,align:'start'});
       overview.show(el('detail'),item,changes);
       repaint();
+      scheduleSticky();
     }
   } catch (error) {
     if (!signal.aborted) notice(error.message,true);

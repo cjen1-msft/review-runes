@@ -59,6 +59,7 @@ async function check() {
     write('split.txt',original.join(''));
     write('subsystem.h',cppBase.join('\n')+'\n');
     write('context.txt','untouched\nsource context\n');
+    write('quote.cpp','void verify_receipts() {\n'+'  check();\n'.repeat(504)+'  verify();\n}\n');
     git('add','.');
     git('commit','-m','base');
     git('switch','-c','topic');
@@ -75,13 +76,14 @@ async function check() {
     git('add',file);
     const index = git('ls-files','--stage');
     fs.mkdirSync(path.join(cwd,'.vscode','semantic-views'),{recursive:true});
-    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180">
+    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="210">
       <text y="20" data-file="${file}" data-line="200" data-open="review">Outside the hunk</text>
       <text y="50" data-file="${file}" data-line="2" data-open="review">First addition</text>
       <text y="80" data-file="context.txt" data-line="2">Source</text>
       <text y="110" data-file="${file}" data-line="201" data-open="review">Nearby</text>
       <text y="140" data-file="context.txt" data-line="1">Earlier source</text>
       <text y="170" data-file="split.txt" data-line="90" data-open="review">Replacement</text>
+      <text y="200" data-file="quote.cpp" data-line="506">Verify receipt</text>
     </svg>`);
 
     write('.vscode/semantic-views/Zoom.dot',`digraph {
@@ -213,6 +215,11 @@ async function check() {
     assert.ok(!await minimapChanges.evaluate(observer=>observer.changed));
     await minimapChanges.evaluate(observer=>observer.disconnect());
     const sourceLink = map.locator('[data-file="context.txt"][data-line="2"]');
+    await map.getByText('Verify receipt').click();
+    await page.locator('#detail [data-line="506"][data-linked]').waitFor();
+    await page.locator('#fn-sticky').getByText('void verify_receipts() {',{exact:true}).waitFor();
+    await page.locator('#detail').evaluate(pane=>pane.scrollTop=0);
+    await page.locator('#fn-sticky').waitFor({state:'hidden'});
     await sourceLink.click();
     await page.locator('#detail [data-line="2"]').filter({hasText:'source context'}).waitFor();
     const sourceRow = await page.locator('#detail [data-line="2"]').elementHandle();

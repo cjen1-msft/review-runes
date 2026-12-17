@@ -56,6 +56,7 @@ section { flex:1; min-width:0; display:flex; flex-direction:column }
 #minimap canvas { width:100%; display:block }
 #minimap div { position:absolute; width:100%; background:#6388af38; border-block:1px solid #6388af99; cursor:grab }
 #minimap:active div { cursor:grabbing; background:#6388af66 }
+#viewport { display:flex; position:relative; flex:1; min-height:0; min-width:0; overflow:hidden }
 #code-host { position:relative; flex:1; min-height:0; min-width:0; overflow:hidden }
 .code-pane { --diffs-font-family:var(--mono); position:absolute; inset:0; overflow:auto; scroll-padding-top:72px; background:var(--base); opacity:0; z-index:0; contain:layout style paint }
 .code-pane.active { opacity:1; z-index:1 }
