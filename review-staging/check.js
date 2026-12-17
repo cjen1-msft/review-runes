@@ -11,6 +11,22 @@ try {
   git('config','user.name','Review Test');
   git('config','user.email','review@example.invalid');
   git('config','commit.gpgsign','false');
+  if (process.env.REVIEW_RUNES_DIFF === 'difftastic') {
+    write('example.cpp','void f() {\n  call();\n}\n');
+    git('add','example.cpp');
+    git('commit','-m','before');
+    write('example.cpp','void f() {\n  if (ready) {\n    call();\n  }\n}');
+    git('commit','-am','after');
+    const r = require('./review').review(cwd,'HEAD~');
+    const patch = r.fullPatch();
+    assert.match(patch,/@@ -1,3 \+1,5 @@\n/);
+    const env = {...process.env,GIT_INDEX_FILE:`${cwd}/temporary-index`};
+    execFileSync('git',['read-tree',r.base],{cwd,env});
+    execFileSync('git',['apply','--cached','-'],{cwd,env,input:patch});
+    execFileSync('git',['diff','--cached','--exit-code',r.head],{cwd,env});
+    r.stageRanges('example.cpp',r.head,{additions:{first:2,last:2}});
+    assert.equal(r.text('example.cpp'),'void f() {\n  call();\n}\n  if (ready) {\n');
+  }
   write('a','original\n');
   write('b','original\n');
   git('add','a','b');

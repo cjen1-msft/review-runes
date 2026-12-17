@@ -4,6 +4,20 @@
 losing your place when you record progress. The diagram explains; the reviewer
 decides what counts as read.
 
+### Try structural alignment (experimental)
+
+From `review-view` with dependencies installed, run
+`REVIEW_RUNES_DIFF=difftastic node server.js /path/to/checkout main`.
+Requires Python 3 and `difft` 0.72.0 on PATH. This uses Difftastic's
+experimental JSON line pairs for both the display and checkpoint diffs.
+Only byte-identical lines become context. Git handles missing alignments,
+file creation, deletion and mode changes. If the checkpoint no longer
+aligns, only whole-file review is available. Restart without the variable
+for ordinary Git alignment; both modes share the same review state.
+
+To generate a patch alone, run `python3 /path/to/review-staging/difft-patch.py BASE HEAD`
+from the target repository root. No Git configuration changes are needed.
+
 ### Arrange my workspace
 
 **Diagrams** and **Files** share the left pane, with **Diagrams** selected

@@ -97,6 +97,9 @@ exports.review = function review(cwd, ref) {
   }
 
   function diff(from,rev,context,...paths) {
+    if (env.REVIEW_RUNES_DIFF === 'difftastic')
+      return execFileSync('python3',[path.join(__dirname,'difft-patch.py'),from,rev,String(context),...paths],
+        {cwd,env,encoding:'utf8',stdio:'pipe',maxBuffer:16*1024*1024});
     return git(['diff','--no-color','--no-renames','--no-textconv','--no-ext-diff','--inter-hunk-context=0',
       '--src-prefix=a/','--dst-prefix=b/',`-U${context}`,from,rev,'--',...paths]);
   }
