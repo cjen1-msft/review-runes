@@ -428,13 +428,16 @@ function jump(code,file,line,side) {
       ?.querySelector('[data-diffs-header]')?.offsetHeight ?? 0 : 0;
     const inset = header + (fnSticky.hidden ? 0 : fnSticky.offsetHeight);
     const selected = anchor?.file === file && anchor.line === line;
-    if (!selected && bottom > inset && top < height) return;
     const y = top+rect.height/2;
+    const upper = Math.max(height*.1,inset+rect.height/2);
+    if (!selected && y >= upper && y <= height*.9) return;
     // Pierre's positive centre offset scrolls down, moving the line up.
-    if (bottom <= inset && inset-y <= 2*height)
-      target.offset = height/2-Math.max(height*.1,inset+rect.height/2);
-    else if (top >= height && y-height <= 2*height)
-      target.offset = -height*.4;
+    if (!selected || bottom <= inset || top >= height) {
+      if (y < upper && inset-y <= 2*height)
+        target.offset = height/2-upper;
+      else if (y > height*.9 && y-height <= 2*height)
+        target.offset = -height*.4;
+    }
   }
   code.scrollTo(target);
 }

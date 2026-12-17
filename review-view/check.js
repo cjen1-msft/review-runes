@@ -231,6 +231,15 @@ async function check() {
     await expectPosition(200,.1);
     await map.getByText('Outside the hunk').click();
     await expectPosition(200,.5);
+    for (const [line,link,edge] of [[201,'Nearby',.93],[200,'Outside the hunk',.07]]) {
+      await row(line).evaluate((row,edge)=>{
+        const pane = document.getElementById('code');
+        const rect = row.getBoundingClientRect();
+        pane.scrollTop += rect.y+rect.height/2-pane.getBoundingClientRect().y-edge*pane.clientHeight;
+      },edge);
+      await map.getByText(link).click();
+      await expectPosition(line,edge > .5 ? .9 : .1);
+    }
     assert.ok(!await minimapChanges.evaluate(observer=>observer.changed));
     await minimapChanges.evaluate(observer=>observer.disconnect());
     const sourceLink = map.locator('[data-file="context.txt"][data-line="2"]');

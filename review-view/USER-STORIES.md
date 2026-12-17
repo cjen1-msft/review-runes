@@ -32,8 +32,9 @@ filename tab wherever I put it.
 I know a path or a step in the explanation. In **Files**, I expand a folder and
 click a filename to jump to its changes. In **Diagrams**, a step takes me to
 the linked line or read-only source. Within a file, a target up to two screens
-outside the viewport lands 10% from the nearest edge. Clicking a visible
-line’s link highlights it without scrolling. Clicking it again centres it.
+outside the viewport or in its outer 10% lands 10% from the nearest edge.
+Within the middle 80%, the line highlights without scrolling.
+Clicking an already highlighted visible line’s link centres it.
 More distant jumps and file switches centre the line where possible.
 I see one file at a time, with all
 unchanged context visible. Long lines wrap to fit the pane without changing
