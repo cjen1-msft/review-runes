@@ -76,7 +76,7 @@ async function check() {
     git('add',file);
     const index = git('ls-files','--stage');
     fs.mkdirSync(path.join(cwd,'.vscode','semantic-views'),{recursive:true});
-    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="210">
+    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240">
       <text y="20" data-file="${file}" data-line="200" data-open="review">Outside the hunk</text>
       <text y="50" data-file="${file}" data-line="2" data-open="review">First addition</text>
       <text y="80" data-file="context.txt" data-line="2">Source</text>
@@ -84,6 +84,7 @@ async function check() {
       <text y="140" data-file="context.txt" data-line="1">Earlier source</text>
       <text y="170" data-file="split.txt" data-line="90" data-open="review">Replacement</text>
       <text y="200" data-file="quote.cpp" data-line="506">Verify receipt</text>
+      <text y="230" data-file="${file}" data-line="235" data-open="review">Below</text>
     </svg>`);
 
     write('.vscode/semantic-views/Zoom.dot',`digraph {
@@ -202,6 +203,16 @@ async function check() {
     assert.equal(await row(200).textContent(),head.split('\n')[199]);
     assert.ok(await page.locator('#lines').isHidden());
     assert.ok(await page.locator('#change').isHidden());
+    const expectPosition = async (line,fraction)=>{
+      await page.waitForFunction(({line,fraction})=>{
+        const pane = document.getElementById('code');
+        const target = pane.querySelector('diffs-container')?.shadowRoot
+          ?.querySelector(`[data-linked][data-line="${line}"]`)?.getBoundingClientRect();
+        return target && Math.abs(target.y+target.height/2-pane.getBoundingClientRect().y
+          -fraction*pane.clientHeight) <= 2;
+      },{line,fraction});
+    };
+    await expectPosition(200,.5);
     const position = await row(200).boundingBox();
     const minimapChanges = await mini.evaluateHandle(canvas=>{
       const observer = new MutationObserver(()=>observer.changed=true);
@@ -211,7 +222,15 @@ async function check() {
     await map.getByText('Nearby').click();
     await sample.locator('[data-line="201"][data-linked]').waitFor();
     assert.deepEqual(await row(200).boundingBox(),position);
+    await map.getByText('Nearby').click();
+    await expectPosition(201,.5);
     assert.equal(await sample.locator('[data-linked][data-line="200"]').count(),0);
+    await map.getByText('Below').click();
+    await expectPosition(235,.9);
+    await map.getByText('Outside the hunk').click();
+    await expectPosition(200,.1);
+    await map.getByText('Outside the hunk').click();
+    await expectPosition(200,.5);
     assert.ok(!await minimapChanges.evaluate(observer=>observer.changed));
     await minimapChanges.evaluate(observer=>observer.disconnect());
     const sourceLink = map.locator('[data-file="context.txt"][data-line="2"]');

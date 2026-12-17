@@ -415,6 +415,28 @@ function itemFor(id,patch) {
   return {id,type:'diff',fileDiff};
 }
 
+function jump(code,file,line,side) {
+  const target = {type:'line',id:file,lineNumber:line,side,align:'center'};
+  const rect = code.getScrollTargetRect(target);
+  if (rect) {
+    const height = code.getHeight();
+    const top = code.getItemTopOffset()+rect.top-code.getScrollTop();
+    const bottom = top+rect.height;
+    const header = side ? activePane.querySelector('diffs-container')?.shadowRoot
+      ?.querySelector('[data-diffs-header]')?.offsetHeight ?? 0 : 0;
+    const inset = header + fnSticky.offsetHeight;
+    const selected = anchor?.file === file && anchor.line === line;
+    if (!selected && bottom > inset && top < height) return;
+    const y = top+rect.height/2;
+    // Pierre's positive centre offset scrolls down, moving the line up.
+    if (bottom <= inset && inset-y <= 2*height)
+      target.offset = height/2-Math.max(height*.1,inset+rect.height/2);
+    else if (top >= height && y-height <= 2*height)
+      target.offset = -height*.4;
+  }
+  code.scrollTo(target);
+}
+
 async function show(file,view='full',line) {
   if (busy) return;
   pending?.abort();
@@ -428,8 +450,8 @@ async function show(file,view='full',line) {
     if (line > length) return notice(`No line ${line} in ${file}.`,true);
     const code = current();
     code.clearSelectedLines();
+    jump(code,file,line,view === 'full' ? 'additions' : undefined);
     anchor = {file,line};
-    code.scrollTo({type:'line',id:file,lineNumber:line,side:view === 'full' ? 'additions' : undefined,align:'nearest'});
     syncLinked(code,line);
     scheduleSticky();
     return;
@@ -449,17 +471,8 @@ async function show(file,view='full',line) {
     const first = entry.changes[0];
     const side = !line && first?.deletions ? 'deletions' : 'additions';
     const target = line ?? (first && 1+(first.deletions ? first.oldIndex : first.newIndex));
-    if (target) {
-      if (entry.lastTarget !== target || entry.pane.scrollTop !== entry.lastScrollTop) {
-        entry.code.scrollTo({type:'line',id:file,lineNumber:target,side,align:line && entry.lastTarget === line ? 'nearest' : 'center'});
-        entry.lastTarget = target;
-        entry.lastScrollTop = entry.pane.scrollTop;
-      }
-    } else {
-      entry.code.scrollTo({type:'item',id:file,align:'start'});
-      entry.lastTarget = undefined;
-      entry.lastScrollTop = entry.pane.scrollTop;
-    }
+    entry.code.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
+      : {type:'item',id:file,align:'start'});
     overview.show(entry.pane,entry.item,entry.changes,file);
     if (entry.etag !== state.etag) {
       repaint();
@@ -524,7 +537,7 @@ async function show(file,view='full',line) {
       fileCode.setItems([item]);
       fileCode.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
         : {type:'item',id:file,align:'start'});
-      const entry = {pane,code:fileCode,item,changes,fnSpans,lastScrollTop:pane.scrollTop,lastTarget:target,etag:state.etag};
+      const entry = {pane,code:fileCode,item,changes,fnSpans,etag:state.etag};
       mountedPanes.set(file,entry,estimateEntryBytes(item),file);
       if (!fnSpans) {
         read(`functions?${new URLSearchParams({file,mode:'full'})}`,signal).then(spans => {
