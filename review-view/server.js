@@ -36,6 +36,14 @@ function mark(r, params) {
   if (!rev || !r.files(rev).includes(file)) throw Error('No change in this view.');
   const scope = params.get('scope');
   if (scope === 'file') return r.set(file,rev);
+  if (scope === 'selection') {
+    const ranges = JSON.parse(params.get('ranges'));
+    if (!ranges || !Object.keys(ranges).length || !Object.entries(ranges).every(([side,range])=>
+      ['additions','deletions'].includes(side) && Number.isSafeInteger(range?.first) &&
+      range.first >= 1 && Number.isSafeInteger(range.last) && range.last >= range.first))
+      throw Error('Invalid review selection.');
+    return r.stageRanges(file,rev,ranges);
+  }
   const side = params.get('side');
   const first = Number(params.get('first'));
   const last = Number(params.get('last'));

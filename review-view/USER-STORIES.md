@@ -78,8 +78,9 @@ digraph {
 
 I want to accept one change and keep reading. I hover a changed line and click
 the gutter checkmark for that change. For fewer lines, I click or drag the
-line numbers first. Surrounding context is ignored. A replacement includes
-both sides. I can reopen a change without losing my place or expanded context.
+line numbers first. A selection can span several hunks. The tick reviews
+only pending changes; if all are reviewed, the arrow reopens them. Context
+is ignored and replacements include both sides. I keep my place.
 The file stays **Unreviewed** until nothing remains.
 
 ### Finish a file

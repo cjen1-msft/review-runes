@@ -131,15 +131,23 @@ exports.review = function review(cwd, ref) {
     save(tree);
   }
   function stageRange(file, rev, first, last, side) {
+    return stageRanges(file,rev,{[side || 'inline']:{first,last}});
+  }
+  function stageRanges(file, rev, ranges) {
     const original = text(file);
     const lines = original.split(/(?<=\n)/);
     const desired = text(file,rev).split(/(?<=\n)/);
-    const oldSide = side === 'deletions';
     for (const {oldIndex,newIndex,deletions:n,additions:m} of changes(file,rev).reverse()) {
+      const removed = ranges.deletions;
+      const oldSide = n && removed && oldIndex < (removed.last ?? removed.first) &&
+        oldIndex+n >= removed.first;
+      const range = oldSide ? ranges.deletions : ranges.additions ?? ranges.inline;
+      if (!range) continue;
+      const {first,last} = range;
       const start = (oldSide ? oldIndex : newIndex) + 1;
       const count = oldSide ? n : m;
       // An inline editor anchors a deletion below it; Pierre supplies the actual side.
-      if (!count && side) continue;
+      if (!count && !ranges.inline) continue;
       if (start > (last ?? first) || start + Math.max(1,count) <= first) continue;
       const from = last ? Math.max(first-start,0) : 0;
       const to = last ? Math.min(last-start+1,count) : count;
@@ -153,6 +161,6 @@ exports.review = function review(cwd, ref) {
     if (result === original) throw Error('Place the cursor on a change or immediately below a deletion.');
     set(file,rev,result);
   }
-  return {files, text, source, patch, fullPatch, changes, set, stageRange, base, head, allowed, ref, id,
+  return {files, text, source, patch, fullPatch, changes, set, stageRange, stageRanges, base, head, allowed, ref, id,
     get version() {return checkpoint || base;}};
 };

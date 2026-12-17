@@ -160,6 +160,12 @@ function parts(file) {
 
 function updateActions() {
   const action = selected();
+  if (action?.ranges) {
+    el('change').hidden = true;
+    el('lines').hidden = false;
+    el('lines').textContent = `${verb(action.mode)} selection`;
+    return;
+  }
   const block = action?.change;
   const replacement = block?.additions && block.deletions;
   const label = verb(action?.mode);
@@ -187,7 +193,7 @@ function gutterAction(file,line) {
   const selection = current().getSelectedLines();
   if (selection?.id === file) {
     const action = selected();
-    if (action) return {...action,scope:action.change.deletions && action.change.additions ? 'change' : 'lines'};
+    if (action) return {...action,scope:action.change?.deletions && action.change.additions ? 'change' : 'lines'};
     return;
   }
   if (!line) return;
@@ -203,7 +209,7 @@ function syncGutter({item,instance,element}) {
   if (!action) return;
   button.classList.toggle('reopen',action.mode === 'reviewed');
   button.textContent = action.mode === 'reviewed' ? '↶' : '✓';
-  const count = action.change.additions + action.change.deletions;
+  const count = action.change && action.change.additions + action.change.deletions;
   button.title = `${verb(action.mode)} ${action.scope === 'lines' ? 'selection' : count === 1 ? 'line' : `change (${count} lines)`}`;
   button.setAttribute('aria-label',button.title);
 }
@@ -345,6 +351,7 @@ async function show(file,view='full',line) {
 
 function apply(file,action,scope) {
   const {mode,side,first,last,change} = action;
+  if (action.ranges) return mark(file,{mode,scope:'selection',ranges:JSON.stringify(action.ranges)});
   if (scope === 'change') {
     const index = side === 'additions' ? change.newIndex : change.oldIndex;
     return mark(file,{mode,side,scope:'lines',first:index+1,last:index+change[side]});

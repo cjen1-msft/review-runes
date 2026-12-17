@@ -211,6 +211,20 @@ async function check() {
       await page.mouse.move(to.x+30,to.y+6,{steps:3});
       await page.mouse.up();
     };
+    await drag(gutter(3,'addition'),gutter(21,'deletion'));
+    await save(sample.locator('.gutter[aria-label="Review selection"]'));
+    const across = [...original];
+    across.splice(20,1);
+    across.splice(10,2,'new A\n','new B\n');
+    across.splice(1,0,...added.slice(1));
+    assert.equal(marks(),across.join(''));
+    await drag(gutter(21,'deletion'),gutter(2,'addition'));
+    await save(sample.locator('.gutter[aria-label="Review selection"]'));
+    across.splice(1,0,added[0]);
+    assert.equal(marks(),across.join(''));
+    await drag(gutter(2,'addition'),gutter(21,'deletion'));
+    await save(sample.locator('.gutter[aria-label="Reopen selection"]'));
+    assert.equal(marks(),original.join(''));
     await drag(sample.locator('[data-column-number="12"]:not([data-line-type="change-deletion"])'),
       sample.locator('[data-column-number="16"]'));
     await page.mouse.move(100,100);

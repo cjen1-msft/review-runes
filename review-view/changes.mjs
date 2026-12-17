@@ -65,10 +65,10 @@ export function project(full,partial) {
 }
 
 // In unified order, each change has deletion rows followed by addition rows.
-// Context on either side may be selected, but never combine separate actions.
+// A continuous selection covers at most one interval per side of the checkpoint.
 export function selectionFor(parts,{start,end,side,endSide=side}) {
   if (!parts || !side) return;
-  let action;
+  const actions = [];
   for (const part of parts) {
     const {oldIndex,newIndex,deletions,additions} = part;
     const position = (line,column) => {
@@ -83,13 +83,21 @@ export function selectionFor(parts,{start,end,side,endSide=side}) {
     const first = Math.max(1,Math.min(a,b));
     const last = Math.min(deletions+additions,Math.max(a,b));
     if (first > last) continue;
-    if (action) return;
     const offset = deletions ? oldIndex : newIndex;
-    action = actionFor([part],{side:deletions ? 'deletions' : 'additions',
+    actions.push(actionFor([part],{side:deletions ? 'deletions' : 'additions',
       start:offset+(deletions && additions ? 1 : first),
-      end:offset+(deletions && additions ? deletions : last)});
+      end:offset+(deletions && additions ? deletions : last)}));
   }
-  return action;
+  if (actions.length < 2) return actions[0];
+  const mode = actions.some(a=>a.mode==='remaining') ? 'remaining' : 'reviewed';
+  const ranges = {};
+  for (const action of actions) {
+    if (action.mode !== mode) continue;
+    const {side,first,last} = action;
+    ranges[side] ??= {first,last};
+    ranges[side].last = last;
+  }
+  return {mode,ranges};
 }
 
 export function actionFor(parts,range) {
