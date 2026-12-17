@@ -12,14 +12,39 @@ try {
   git('config','user.email','review@example.invalid');
   git('config','commit.gpgsign','false');
   if (process.env.REVIEW_RUNES_DIFF === 'difftastic') {
+    // Reduced #9019 rewrite: matching the shared braces and return splits the guard.
+    write('guard.cpp',`void f()
+{
+  prepare();
+  if (is_self_endorsement(endorsement))
+  {
+    process(value);
+    return;
+  }
+}
+`);
     write('example.cpp','void f() {\n  call();\n}\n');
-    git('add','example.cpp');
+    git('add','example.cpp','guard.cpp');
     git('commit','-m','before');
+    write('guard.cpp',`void f()
+{
+  if (!endorsement.previous_version)
+  {
+    return;
+  }
+  next();
+}
+`);
     write('example.cpp','void f() {\n  if (ready) {\n    call();\n  }\n}');
     git('commit','-am','after');
     const r = require('./review').review(cwd,'HEAD~');
     const patch = r.fullPatch();
     assert.match(patch,/@@ -1,3 \+1,5 @@\n/);
+    assert.ok(patch.includes('+  if (!endorsement.previous_version)\n+  {\n+    return;\n+  }\n'),
+      'Expected the affine-gap fork to keep the new guard together');
+    assert.deepEqual(r.changes('guard.cpp',r.head),[
+      {oldIndex:2,newIndex:2,deletions:6,additions:5}
+    ]);
     const env = {...process.env,GIT_INDEX_FILE:`${cwd}/temporary-index`};
     execFileSync('git',['read-tree',r.base],{cwd,env});
     execFileSync('git',['apply','--cached','-'],{cwd,env,input:patch});
