@@ -19,6 +19,63 @@ export function blocks(diff) {
   return result;
 }
 
+// If one comparison re-aligned repeated text, use the other as the anchor.
+// A checkpoint consists of retained base rows followed by accepted HEAD rows
+// within each displayed change. Never cross a context boundary.
+export function reconcile(full,partial,base,head,saved) {
+  const lines = text=>text.split(/(?<=\n)/);
+  const checkpoint = lines(saved);
+  anchor: for (const mode of ['remaining','reviewed']) {
+    const pending = mode === 'remaining';
+    const other = lines(pending ? base : head);
+    const edits = partial[mode];
+    const complement = [];
+    let index = 0, offset = 0;
+    for (const block of full) {
+      const start = pending ? block.newIndex : block.oldIndex;
+      const end = start+(pending ? block.additions : block.deletions);
+      const first = start+offset;
+      let retained = 0;
+      while (index < edits.length && edits[index].newIndex <= end) {
+        const edit = edits[index++];
+        if (edit.newIndex < start || edit.newIndex+edit.additions > end) continue anchor;
+        retained += edit.deletions;
+        offset += edit.deletions-edit.additions;
+      }
+      // Retained rows on the opposite side must be an exact subsequence.
+      const stop = end+offset;
+      const from = pending ? first : stop-retained;
+      const origin = pending ? block.oldIndex : block.newIndex;
+      const limit = origin+(pending ? block.deletions : block.additions);
+      let cursor = origin, savedIndex = first;
+      for (let i=from; i<from+retained; i++) {
+        let match = cursor;
+        while (match < limit && other[match] !== checkpoint[i]) match++;
+        if (match === limit) continue anchor;
+        if (i !== savedIndex || match !== cursor)
+          complement.push({oldIndex:savedIndex,newIndex:cursor,deletions:i-savedIndex,additions:match-cursor});
+        savedIndex = i+1;
+        cursor = match+1;
+      }
+      if (stop !== savedIndex || limit !== cursor)
+        complement.push({oldIndex:savedIndex,newIndex:cursor,deletions:stop-savedIndex,additions:limit-cursor});
+    }
+    if (index !== edits.length) continue;
+    // Replay the derived edits, including all context, before trusting them.
+    const result = [];
+    let cursor = 0;
+    for (const e of complement) {
+      result.push(checkpoint.slice(cursor,e.oldIndex).join(''),
+        other.slice(e.newIndex,e.newIndex+e.additions).join(''));
+      cursor = e.oldIndex+e.deletions;
+    }
+    result.push(checkpoint.slice(cursor).join(''));
+    if (result.join('') !== (pending ? base : head)) continue;
+    const candidate = {...partial,[pending ? 'reviewed' : 'remaining']:complement};
+    if (project(full,candidate)) return candidate;
+  }
+}
+
 // Both Git comparisons start at the checkpoint. Walk them together to put
 // each action on the fixed base -> HEAD display. Never guess when a later
 // commit has withdrawn reviewed text or Git has aligned the hunks differently.

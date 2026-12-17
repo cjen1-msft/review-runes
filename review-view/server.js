@@ -5,6 +5,7 @@ const path = require('node:path');
 const {build} = require('esbuild');
 const {review} = require('../review-staging/review');
 const {extractFunctions} = require('./functions');
+const {project,reconcile} = require('./changes.mjs');
 
 function diagrams(cwd) {
   const dir = path.join(cwd,'.vscode','semantic-views');
@@ -27,7 +28,10 @@ const snapshot = r => ({
 
 function progress(r,state,file) {
   if (!state.remaining.includes(file) || !state.reviewed.includes(file)) return null;
-  return {remaining:r.changes(file,r.head),reviewed:r.changes(file,r.base)};
+  const partial = {remaining:r.changes(file,r.head),reviewed:r.changes(file,r.base)};
+  const full = r.changes(file,r.head,r.base);
+  if (project(full,partial)) return partial;
+  return reconcile(full,partial,r.text(file,r.base),r.text(file,r.head),r.text(file)) ?? partial;
 }
 
 function mark(r, params) {
@@ -43,7 +47,14 @@ function mark(r, params) {
       ['additions','deletions'].includes(side) && Number.isSafeInteger(range?.first) &&
       range.first >= 1 && Number.isSafeInteger(range.last) && range.last >= range.first))
       throw Error('Invalid review selection.');
-    return r.stageRanges(file,rev,ranges);
+    const partial = progress(r,snapshot(r),file);
+    let edits = partial?.[mode];
+    if (!partial && mode === 'reviewed') {
+      // The viewer reverses the displayed patch, not a fresh HEAD -> base diff.
+      edits = r.changes(file,r.head,r.base).map(({oldIndex,newIndex,deletions,additions})=>
+        ({oldIndex:newIndex,newIndex:oldIndex,deletions:additions,additions:deletions}));
+    }
+    return r.stageRanges(file,rev,ranges,{edits});
   }
   const side = params.get('side');
   const first = Number(params.get('first'));

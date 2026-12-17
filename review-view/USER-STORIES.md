@@ -13,8 +13,10 @@ Requires Python 3 and `difft` on PATH. For Fleet's affine-gap behaviour use
 to check that a replacement guard stays together. This uses Difftastic's
 experimental JSON line pairs for both the display and checkpoint diffs.
 Only byte-identical lines become context. Git handles missing alignments,
-file creation, deletion and mode changes. If the checkpoint no longer
-aligns, only whole-file review is available. Restart without the variable
+file creation, deletion and mode changes. If one partial diff groups lines
+differently, the viewer reconstructs its marks from the other comparison
+and checks the result against Git. Only when neither alignment works is
+review limited to the whole file. Restart without the variable
 for ordinary Git alignment; both modes share the same review state.
 
 To generate a patch alone, run `python3 /path/to/review-staging/difft-patch.py BASE HEAD`

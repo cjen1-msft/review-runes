@@ -108,8 +108,8 @@ exports.review = function review(cwd, ref) {
     if (!allowed.has(file)) throw Error('File is outside this review.');
     return diff(from,rev,context,file);
   }
-  function changes(file,rev) {
-    const headers = patch(file,rev,0).matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm);
+  function changes(file,rev,from) {
+    const headers = patch(file,rev,0,from).matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm);
     return Array.from(headers,([,a,n='1',b,m='1'])=>({
       oldIndex:+a - (+n ? 1 : 0), newIndex:+b - (+m ? 1 : 0), deletions:+n, additions:+m
     }));
@@ -134,13 +134,13 @@ exports.review = function review(cwd, ref) {
     save(tree);
   }
   function stageRange(file, rev, first, last, side) {
-    return stageRanges(file,rev,{[side || 'inline']:{first,last}},true);
+    return stageRanges(file,rev,{[side || 'inline']:{first,last}},{wholeReplacement:true});
   }
-  function stageRanges(file, rev, ranges, wholeReplacement = false) {
+  function stageRanges(file, rev, ranges, {wholeReplacement=false,edits=changes(file,rev)} = {}) {
     const original = text(file);
     const lines = original.split(/(?<=\n)/);
     const desired = text(file,rev).split(/(?<=\n)/);
-    for (const {oldIndex,newIndex,deletions:n,additions:m} of changes(file,rev).reverse()) {
+    for (const {oldIndex,newIndex,deletions:n,additions:m} of edits.toReversed()) {
       if (!wholeReplacement) {
         const remove = ranges.deletions, add = ranges.additions;
         const from = remove ? Math.max(0,remove.first-1-oldIndex) : 0;
