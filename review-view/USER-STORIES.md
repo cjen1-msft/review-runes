@@ -17,7 +17,8 @@ filename tab wherever I put it.
 
 I know a path or a step in the explanation. In **Files**, I expand a folder and
 click a filename to jump to its changes. In **Diagrams**, a step takes me to
-the linked line or read-only source. I see one file at a time, with all
+the linked line or read-only source. Within a file the highlight moves
+without scrolling if the line is visible. I see one file at a time, with all
 unchanged context visible. Long lines wrap to fit the pane without changing
 line numbers. The minimap on the right shows additions,
 deletions and my position. I can click or drag to move without marking anything.

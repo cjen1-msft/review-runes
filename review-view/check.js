@@ -37,10 +37,12 @@ async function check() {
     git('add',file);
     const index = git('ls-files','--stage');
     fs.mkdirSync(path.join(cwd,'.vscode','semantic-views'),{recursive:true});
-    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="100">
+    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="150">
       <text y="20" data-file="${file}" data-line="200" data-open="review">Outside the hunk</text>
       <text y="50" data-file="${file}" data-line="2" data-open="review">First addition</text>
       <text y="80" data-file="context.txt" data-line="2">Source</text>
+      <text y="110" data-file="${file}" data-line="201" data-open="review">Nearby</text>
+      <text y="140" data-file="context.txt" data-line="1">Earlier source</text>
     </svg>`);
 
     write('.vscode/semantic-views/Zoom.dot',`digraph {
@@ -159,8 +161,25 @@ async function check() {
     assert.equal(await row(200).textContent(),head.split('\n')[199]);
     assert.ok(await page.locator('#lines').isHidden());
     assert.ok(await page.locator('#change').isHidden());
-    await map.locator('[data-file="context.txt"]').click();
+    const position = await row(200).boundingBox();
+    const minimapChanges = await mini.evaluateHandle(canvas=>{
+      const observer = new MutationObserver(()=>observer.changed=true);
+      observer.observe(canvas,{attributes:true,attributeFilter:['width','height']});
+      return observer;
+    });
+    await map.getByText('Nearby').click();
+    await sample.locator('[data-line="201"][data-linked]').waitFor();
+    assert.deepEqual(await row(200).boundingBox(),position);
+    assert.equal(await sample.locator('[data-linked][data-line="200"]').count(),0);
+    assert.ok(!await minimapChanges.evaluate(observer=>observer.changed));
+    await minimapChanges.evaluate(observer=>observer.disconnect());
+    const sourceLink = map.locator('[data-file="context.txt"][data-line="2"]');
+    await sourceLink.click();
     await page.locator('#detail [data-line="2"]').filter({hasText:'source context'}).waitFor();
+    const sourceRow = await page.locator('#detail [data-line="2"]').elementHandle();
+    await map.getByText('Earlier source').click();
+    await page.locator('#detail [data-line="1"][data-linked]').waitFor();
+    assert.ok(await sourceRow.evaluate(e=>e.isConnected));
     assert.ok(await page.locator('#detail .gutter').isHidden());
     assert.equal(git('for-each-ref','refs/review-runes/'),'');
     await map.locator('[data-file="sample.txt"][data-line="2"]').click();
@@ -216,7 +235,7 @@ async function check() {
     const delayed = Promise.withResolvers();
     await page.route('**/file?file=context.txt&mode=source',route=>delayed.resolve(route),{times:1});
     await page.locator('#diagrams').click();
-    await map.locator('[data-file="context.txt"]').click();
+    await sourceLink.click();
     const route = await delayed.promise;
     await page.locator('#files').click();
     await open('sub/z.bin');

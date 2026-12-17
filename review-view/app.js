@@ -280,6 +280,23 @@ async function show(file,view='full',line) {
   const {signal} = controller;
   diffPanel.api.setActive();
   notice();
+  const mounted = current() === (view === 'full' ? branch : detail) && current().getItem(file);
+  if (mounted && line) {
+    const length = mounted.fileDiff?.additionLines.length ?? mounted.file.contents.split(/(?<=\n)/).length;
+    if (line > length) return notice(`No line ${line} in ${file}.`,true);
+    const code = current();
+    code.clearSelectedLines();
+    anchor = {file,line};
+    code.scrollTo({type:'line',id:file,lineNumber:line,side:view === 'full' ? 'additions' : undefined,align:'nearest'});
+    for (const {element} of code.getRenderedItems()) {
+      const root = element.shadowRoot;
+      for (const cell of root.querySelectorAll('[data-linked]')) cell.removeAttribute('data-linked');
+      for (const cell of root.querySelectorAll(`[data-line="${line}"],[data-column-number="${line}"]`)) {
+        if (cell.dataset.lineType !== 'change-deletion') cell.setAttribute('data-linked','');
+      }
+    }
+    return;
+  }
   setPath(file);
   el('code').hidden = view !== 'full';
   el('detail').hidden = view === 'full';
