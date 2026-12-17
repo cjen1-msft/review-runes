@@ -7,7 +7,7 @@ function run(cwd, args, env = process.env, input) {
   return execFileSync('git', args, {cwd, env, input, encoding:'utf8', stdio:'pipe', maxBuffer:16*1024*1024});
 }
 
-exports.review = function review(cwd, ref) {
+exports.review = function review(cwd, ref, {worktree=false} = {}) {
   if (ref === undefined) {
     const config = path.join(cwd,'.vscode','review.json');
     if (!fs.existsSync(config)) return;
@@ -16,14 +16,14 @@ exports.review = function review(cwd, ref) {
   if (typeof ref !== 'string' || !ref.trim()) throw Error('Expected a Git ref in "base".');
   if (run(cwd,['rev-parse','--show-prefix']).trimEnd())
     throw Error('Open the Git worktree root as the first workspace folder.');
-  const head = run(cwd,['rev-parse','--verify','HEAD^{commit}']).trim();
+  const tip = run(cwd,['rev-parse','--verify','HEAD^{commit}']).trim();
   function mergeBase() {
-    const tip = run(cwd,['rev-parse','--verify','--end-of-options',`${ref}^{commit}`]).trim();
-    return run(cwd,['merge-base',tip,head]).trim();
+    const upstream = run(cwd,['rev-parse','--verify','--end-of-options',`${ref}^{commit}`]).trim();
+    return run(cwd,['merge-base',upstream,tip]).trim();
   }
   const base = mergeBase();
   const gitDir = run(cwd,['rev-parse','--absolute-git-dir']).trimEnd();
-  const branch = run(cwd,['branch','--show-current']).trimEnd() || head;
+  const branch = run(cwd,['branch','--show-current']).trimEnd() || tip;
   const id = createHash('sha256').update(JSON.stringify([branch,ref])).digest('hex');
   const reviewRef = `refs/review-runes/${id}`;
   const env = {...process.env, GIT_LITERAL_PATHSPECS:'1'};
@@ -35,7 +35,8 @@ exports.review = function review(cwd, ref) {
     const index = path.join(gitDir,`review-${randomUUID()}.index`);
     const indexed = (args,input) => run(cwd,args,{...env,GIT_INDEX_FILE:index},input);
     try {
-      indexed(['read-tree',tree]);
+      if (tree) indexed(['read-tree',tree]);
+      else fs.copyFileSync(git(['rev-parse','--path-format=absolute','--git-path','index']).trimEnd(),index);
       edit(indexed);
       return indexed(['write-tree']).trim();
     } finally {
@@ -43,22 +44,34 @@ exports.review = function review(cwd, ref) {
     }
   }
 
-  const readRef = () => git(['for-each-ref','--format=%(objectname) %(parent)',reviewRef]).trim().split(' ');
+  // Snapshot tracked files, including staged additions, without touching the user's index.
+  const target = () => worktree ? editTree(null,indexed=>{
+    if (indexed(['ls-files','--unmerged'])) throw Error('Resolve merge conflicts before reviewing.');
+    indexed(['add','-u']);
+  }) : tip;
+  const head = target();
+  function readRef() {
+    // When tip == base, Git deduplicates the parents. Older saves lack the trailer.
+    const [info,recordedTip] = git(['for-each-ref',
+      '--format=%(objectname) %(parent)%00%(trailers:key=Review-Head,valueonly)',reviewRef]).trim().split('\0');
+    const [oid,from,parent] = info.split(' ');
+    return [oid,from,recordedTip || parent];
+  }
   let [checkpoint,previousBase,previousHead] = readRef();
   const stale = () => Object.assign(Error('Checkout changed or review updated. Reopen the review diff.'),{code:'STALE_REVIEW'});
   function save(tree, from = base) {
     // First parent records the merge base. Pin the head and earlier marks against GC.
-    const parents = new Set([from,head,checkpoint].filter(Boolean));
+    const parents = new Set([from,tip,checkpoint].filter(Boolean));
     const next = git(['-c','user.name=Review Runes','-c','user.email=review@localhost',
       'commit-tree','--no-gpg-sign',tree,...[...parents].flatMap(p=>['-p',p]),
-      '-m',`Review ${branch} against ${ref}`]).trim();
-    if ((git(['branch','--show-current']).trimEnd() || head) !== branch || mergeBase() !== base)
+      '-m',`Review ${branch} against ${ref}`,'-m',`Review-Head: ${tip}`]).trim();
+    if ((git(['branch','--show-current']).trimEnd() || tip) !== branch || mergeBase() !== base || target() !== head)
       throw stale();
     try {
-      git(['update-ref','--stdin'], `verify HEAD ${head}\noption no-deref\n` +
+      git(['update-ref','--stdin'], `verify HEAD ${tip}\noption no-deref\n` +
         `update ${reviewRef} ${next} ${checkpoint || '0'.repeat(head.length)}\n`);
     } catch (error) {
-      if (readRef()[0] !== checkpoint || git(['rev-parse','HEAD']).trim() !== head) throw stale();
+      if (readRef()[0] !== checkpoint || git(['rev-parse','HEAD']).trim() !== tip) throw stale();
       throw error;
     }
     checkpoint = next;
@@ -88,10 +101,10 @@ exports.review = function review(cwd, ref) {
         tree = merged;
         for (const file of paths) conflicts.add(file);
       }
-    } else if (previousHead && previousHead !== head && head !== base) {
+    } else if (previousHead && previousHead !== tip) {
       // Same base but rewritten history: start empty, preserving the old tree as a parent.
       try {
-        git(['merge-base','--is-ancestor',previousHead,head]);
+        git(['merge-base','--is-ancestor',previousHead,tip]);
       } catch (error) {
         if (error.status !== 1) throw error;
         tree = git(['rev-parse',`${base}^{tree}`]).trim();
@@ -186,6 +199,6 @@ exports.review = function review(cwd, ref) {
     if (result === original) throw Error('Place the cursor on a change or immediately below a deletion.');
     set(file,rev,result);
   }
-  return {files, text, source, patch, fullPatch, changes, set, stageRange, stageRanges, base, head, allowed, ref, id,
+  return {files, text, source, patch, fullPatch, changes, set, stageRange, stageRanges, base, head, tip, allowed, ref, id,
     get version() {return checkpoint || base;}};
 };

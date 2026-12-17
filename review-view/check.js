@@ -63,7 +63,6 @@ async function check() {
     git('add','.');
     git('commit','-m','base');
     git('switch','-c','topic');
-    write(file,head);
     const insert = Array.from({length:35},(_,i)=>`replacement ${79+i}\n`);
     write('split.txt',[...original.slice(4,82),...insert,...original.slice(83)].join(''));
     write('subsystem.h',cppHead.join('\n')+'\n');
@@ -74,6 +73,7 @@ async function check() {
     git('commit','-m','topic');
     write(file,'local edit\n');
     git('add',file);
+    write(file,head);
     const index = git('ls-files','--stage');
     fs.mkdirSync(path.join(cwd,'.vscode','semantic-views'),{recursive:true});
     write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240">
@@ -122,7 +122,8 @@ async function check() {
       await page.locator('#refresh:enabled').waitFor();
     };
     const map = page.frameLocator('iframe');
-    const marks = () => review(cwd,'main').text(file);
+    const openReview = () => review(cwd,'main',{worktree:true});
+    const marks = () => openReview().text(file);
     await page.setViewportSize({width:640,height:700});
     await page.route('**/diagrams',route=>route.fulfill({json:[]}));
     await page.goto(server.url);
@@ -333,19 +334,19 @@ async function check() {
     await save(split.locator('.gutter[aria-label="Review selection"]'));
     const partial = [...original];
     partial.splice(83,0,...insert.slice(11,17));
-    assert.equal(review(cwd,'main').text('split.txt'),partial.join(''));
+    assert.equal(openReview().text('split.txt'),partial.join(''));
     assert.deepEqual(await split.locator('[data-column-number][data-done]').evaluateAll(
       cells=>cells.map(c=>Number(c.dataset.columnNumber))),[90,91,92,93,94,95]);
     await drag(number(95),number(90));
     await save(split.locator('.gutter[aria-label="Reopen selection"]'));
-    assert.equal(review(cwd,'main').text('split.txt'),original.join(''));
+    assert.equal(openReview().text('split.txt'),original.join(''));
     const deleted = split.locator('[data-column-number="83"][data-line-type="change-deletion"]');
     await deleted.click({position:{x:30,y:8}});
     await save(page.locator('#lines'));
-    assert.equal(review(cwd,'main').text('split.txt'),original.toSpliced(82,1).join(''));
+    assert.equal(openReview().text('split.txt'),original.toSpliced(82,1).join(''));
     await deleted.click({position:{x:30,y:8}});
     await save(page.locator('#lines'));
-    assert.equal(review(cwd,'main').text('split.txt'),original.join(''));
+    assert.equal(openReview().text('split.txt'),original.join(''));
     await page.locator('#files').click();
     const open = name => page.locator(`#paths button[title="${name}"]`).click();
     await open(file);
@@ -419,11 +420,11 @@ async function check() {
     assert.ok(wide.fits && wide.wrapped && wide.mono);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
     assert.ok(await page.locator('#code [data-line]').count() < 3000);
-    const other = review(cwd,'main');
+    const other = openReview();
     other.set('sub/z.bin',other.head);
     await container('wide.txt').locator('.check').click();
     await page.locator('#status').filter({hasText:'without applying'}).waitFor();
-    assert.equal(other.version,review(cwd,'main').version);
+    assert.equal(other.version,openReview().version);
     other.set('sub/z.bin',other.base);
     await page.locator('#refresh').click();
     await long.waitFor();
@@ -499,9 +500,15 @@ async function check() {
     await page.close();
     server.close();
     server = await start(cwd,'main');
-    const resumed = await (await fetch(server.url+'review')).json();
+    const response = await fetch(server.url+'review');
+    const resumed = await response.json();
     assert.deepEqual(resumed.reviewed,[file,'wide.txt']);
     assert.deepEqual(resumed.remaining,[file,'split.txt','sub/z.bin','subsystem.h']);
+    write(file,head+'another edit\n');
+    const staleWrite = await fetch(server.url+`review?file=${file}&mode=remaining&scope=file`,
+      {method:'PUT',headers:{'If-Match':response.headers.get('etag')}});
+    assert.equal(staleWrite.status,412);
+    assert.notEqual(marks(),head+'another edit\n');
   } finally {
     await browser?.close();
     server?.close();

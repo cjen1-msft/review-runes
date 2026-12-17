@@ -3,7 +3,7 @@ name: review-diff-view
 description: Use when asked to show how code or a change works. Create a clickable walkthrough. Also opens diffs.
 ---
 
-For "show me how X works", trace one narrow path in HEAD from trigger
+For "show me how X works", trace one narrow path in the working tree from trigger
 to result. Skip plumbing and side effects, not the hook or condition
 that enables the result. Link short labels to statements, not error text.
 Save `.vscode/semantic-views/<title>.dot` at the worktree root. Reuse your
@@ -17,7 +17,7 @@ digraph {
 }
 ```
 
-Clicks open the diff at a repo-relative file and one-based HEAD line.
+Clicks open the diff at a repo-relative file and one-based working-tree line.
 Add `open="source"` for unchanged files.
 
 Run `bash <skill-dir>/open [base-ref]` in the checkout to start or reuse

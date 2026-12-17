@@ -4,8 +4,8 @@ description: Walk a diff in Review Runes.
 ---
 
 1. **Draft immediately.** Invoke `/review-diff-view` with the requested base.
-   Skim `git diff <base>...HEAD` and draft clickable diagrams for the most
-   useful questions. Link to exact HEAD statements. Aim for a usable link
+   Skim `git diff --merge-base <base>` and draft clickable diagrams for the most
+   useful questions. Link to saved working-tree statements. Aim for a usable link
    in under a minute; start with one diagram rather than delay for coverage.
 2. **Share before reviewing.** As soon as the first diagram is live, send
    the URL, diagram title and suggested first click in a progress message.

@@ -620,7 +620,7 @@ async function refresh(message) {
     if (patches.length !== data.files.length) throw Error('The Git file list and patch disagree.');
     const items = data.files.map((id,i)=>itemFor(id,patches[i]));
     state = snapshot;
-    el('revision').textContent = `${state.ref} ... ${state.head.slice(0,8)}`;
+    el('revision').textContent = `${state.ref} ... Working tree (${state.head.slice(0,8)})`;
     maps = views;
     if (!map.hasAttribute('src')) map.src = 'map';
     else sendMaps();
@@ -640,7 +640,7 @@ async function refresh(message) {
     lock(false);
   }
   const file = files.has(path) ? path : files.keys().next().value;
-  if (!file) return notice('No changes between the merge base and HEAD.');
+  if (!file) return notice('No changes between the merge base and working tree.');
   await show(file);
   if (message) notice(message);
 }

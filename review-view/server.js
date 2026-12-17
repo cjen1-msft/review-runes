@@ -21,9 +21,9 @@ function diagrams(cwd) {
     .sort((a,b) => a.title.localeCompare(b.title));
 }
 
-const tag = r => `"${r.id}:${r.base}:${r.head}:${r.version}"`;
+const tag = r => `"${r.id}:${r.base}:${r.tip}:${r.head}:${r.version}"`;
 const snapshot = r => ({
-  head:r.head, ref:r.ref, remaining:r.files(r.head), reviewed:r.files(r.base)
+  head:r.tip, ref:r.ref, remaining:r.files(r.head), reviewed:r.files(r.base)
 });
 
 function progress(r,state,file) {
@@ -112,7 +112,8 @@ async function documentFor(r, params) {
 
 async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
   cwd = fs.realpathSync(cwd);
-  if (!review(cwd,base)) throw Error('Supply a base ref or configure .vscode/review.json.');
+  const open = () => review(cwd,base,{worktree:true});
+  if (!open()) throw Error('Supply a base ref or configure .vscode/review.json.');
   const bundle = await build({
     absWorkingDir:__dirname, entryPoints:['app.js','style.css','dot.js'], bundle:true, splitting:true, format:'esm',
     loader:{'.woff':'dataurl','.woff2':'dataurl'},
@@ -149,7 +150,7 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
         if (req.headers['if-none-match'] === etag) return res.writeHead(304).end();
         return res.end(body);
       }
-      const r = review(cwd,base);
+      const r = open();
       if (!r) return send(409,{error:'The review was closed.'});
       if (req.method === 'GET' && route === 'review') {
         res.setHeader('ETag',tag(r));

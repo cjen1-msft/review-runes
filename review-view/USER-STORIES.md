@@ -4,6 +4,14 @@
 losing your place when you record progress. The diagram explains; the reviewer
 decides what counts as read.
 
+### Review before committing
+
+The browser compares the merge base with saved working-tree contents, including
+staged additions and unstaged edits or deletions. Untracked files stay out;
+use `git add -N <file>` to include a new file without staging its contents.
+Click **Refresh** after editing. A stale click cannot review new edits.
+Committing the same content keeps marks without changing the staging area.
+
 ### Try structural alignment (experimental)
 
 From `review-view` with dependencies installed, run
