@@ -1,6 +1,7 @@
 import {CodeView,hydratePartialDiff,parsePatchFiles} from '@pierre/diffs';
 import {blocks,project,actionFor,selectionFor} from './changes.mjs';
 import {createMountedCache,estimateEntryBytes} from './cache.mjs';
+import {findEnclosingFunction} from './functions.mjs';
 import {listFiles} from './tree.js';
 import {minimap} from './minimap.js';
 import {createDockview,themeGithubDark,themeGithubLight} from 'dockview';
@@ -256,7 +257,10 @@ function viewer(target, isDetail = false) {
       queueMicrotask(()=>code.getRenderedItems().forEach(syncGutter));
     },
     onPostRender:(element,instance,phase,ctx)=>{
-      if (phase !== 'unmount') decorate({element,instance,item:ctx.item});
+      if (phase !== 'unmount') {
+        decorate({element,instance,item:ctx.item});
+        if (!isDetail && container === activePane) scheduleSticky();
+      }
     },
     unsafeCSS:`[data-column-number]{min-width:calc(5ch + 24px)}
       [data-gutter-utility-slot]{left:0!important;right:auto!important;width:20px!important}
@@ -280,6 +284,67 @@ const mountedPanes = createMountedCache({
     overview.evict(key);
   }
 });
+
+const fnSticky = el('fn-sticky');
+const fnLineEl = fnSticky.querySelector('.fn-line');
+const fnTextEl = fnSticky.querySelector('.fn-text');
+let stickyRaf = 0;
+let stickyKey = '';
+
+function hideSticky() {
+  if (stickyKey === '') return;
+  stickyKey = '';
+  fnSticky.hidden = true;
+}
+
+function spansFor(entry) {
+  return entry.fnSpans || null;
+}
+
+function updateSticky() {
+  stickyRaf = 0;
+  if (el('code-host').hidden || activePane === emptyPane || !path) return hideSticky();
+  const entry = mountedPanes.get(path);
+  if (!entry || entry.pane !== activePane) return hideSticky();
+  const spans = spansFor(entry);
+  if (!spans || (!spans.oldSpans.length && !spans.newSpans.length)) return hideSticky();
+  const root = activePane.querySelector('diffs-container')?.shadowRoot;
+  if (!root) return hideSticky();
+  const paneRect = activePane.getBoundingClientRect();
+  const header = root.querySelector('[data-diffs-header]');
+  const headerHeight = header ? Math.max(0, Math.round(header.getBoundingClientRect().bottom - paneRect.top)) : 0;
+  const clipTop = paneRect.top + headerHeight;
+  let topRow = null;
+  for (const row of root.querySelectorAll('[data-line]')) {
+    if (row.getBoundingClientRect().bottom > clipTop + 1) {
+      topRow = row;
+      break;
+    }
+  }
+  if (!topRow) return hideSticky();
+  const topLine = Number(topRow.dataset.line);
+  if (!topLine) return hideSticky();
+  const isDel = topRow.dataset.lineType === 'change-deletion';
+  const span = findEnclosingFunction(isDel ? spans.oldSpans : spans.newSpans, topLine);
+  if (!span) return hideSticky();
+  for (const row of root.querySelectorAll(`[data-line="${span.startLine}"]`)) {
+    const rowIsDel = row.dataset.lineType === 'change-deletion';
+    if (rowIsDel === isDel && row.getBoundingClientRect().top >= clipTop - 1) return hideSticky();
+  }
+  const key = `${path}:${isDel ? 'd' : 'a'}:${span.startLine}:${headerHeight}`;
+  if (key === stickyKey) return;
+  stickyKey = key;
+  fnSticky.style.top = `${headerHeight}px`;
+  fnSticky.style.right = `${Math.max(0, activePane.offsetWidth - activePane.clientWidth)}px`;
+  fnLineEl.textContent = String(span.startLine);
+  fnTextEl.textContent = span.text;
+  fnSticky.hidden = false;
+}
+
+function scheduleSticky() {
+  if (stickyRaf) return;
+  stickyRaf = requestAnimationFrame(updateSticky);
+}
 
 function setPaneInteractive(pane, active) {
   const roots = [pane, ...Array.from(pane.querySelectorAll('diffs-container'), n => n.shadowRoot).filter(Boolean)];
@@ -313,11 +378,15 @@ function createPane() {
   pane.className = 'code-pane';
   pane.setAttribute('aria-label','Code');
   pane.setAttribute('aria-hidden','true');
+  pane.addEventListener('scroll', () => {
+    if (pane === activePane) scheduleSticky();
+  }, {passive: true});
   el('code-host').appendChild(pane);
   return {pane,code:viewer(pane)};
 }
 
 function clearMountedPanes() {
+  hideSticky();
   activatePane(emptyPane,emptyCode,true);
   emptyCode.clearSelectedLines();
   emptyCode.setItems([]);
@@ -365,6 +434,7 @@ async function show(file,view='full',line) {
     anchor = {file,line};
     code.scrollTo({type:'line',id:file,lineNumber:line,side:view === 'full' ? 'additions' : undefined,align:'nearest'});
     syncLinked(code,line);
+    if (view === 'full') scheduleSticky();
     return;
   }
   if (view === 'full' && mountedPanes.has(file)) {
@@ -400,6 +470,7 @@ async function show(file,view='full',line) {
       updateActions();
     }
     mountedPanes.evict(file);
+    scheduleSticky();
     return;
   }
   setPath(file);
@@ -430,11 +501,16 @@ async function show(file,view='full',line) {
       item = {id:file,type:'file',file:{name:file,contents}};
     }
     const diff = item.fileDiff;
+    let fnSpans = view === 'full' ? files.get(file)?.fnSpans : null;
     if (diff?.isPartial && diff.type === 'change') {
       const pair = await context(file,view,signal);
       if (signal.aborted) return;
       item = {...item,fileDiff:hydratePartialDiff('clone',diff,pair,{disableLineMatching:true})};
-      if (view === 'full' && files.has(file)) files.get(file).item = item;
+      if (pair.functions) fnSpans = pair.functions;
+      if (view === 'full' && files.has(file)) {
+        files.get(file).item = item;
+        if (fnSpans) files.get(file).fnSpans = fnSpans;
+      }
     }
     if (line && item.fileDiff && line > item.fileDiff.additionLines.length)
       throw Error(`No line ${line} in ${file}.`);
@@ -448,9 +524,19 @@ async function show(file,view='full',line) {
       fileCode.setItems([item]);
       fileCode.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
         : {type:'item',id:file,align:'start'});
-      mountedPanes.set(file,{pane,code:fileCode,item,changes,lastScrollTop:pane.scrollTop,lastTarget:target,etag:state.etag},estimateEntryBytes(item),file);
+      const entry = {pane,code:fileCode,item,changes,fnSpans,lastScrollTop:pane.scrollTop,lastTarget:target,etag:state.etag};
+      mountedPanes.set(file,entry,estimateEntryBytes(item),file);
+      if (!fnSpans) {
+        read(`functions?${new URLSearchParams({file,mode:'full'})}`,signal).then(spans => {
+          if (signal.aborted) return;
+          entry.fnSpans = spans;
+          if (files.has(file)) files.get(file).fnSpans = spans;
+          if (activePane === pane) scheduleSticky();
+        }, () => {});
+      }
       overview.show(pane,item,changes,file);
       repaint();
+      scheduleSticky();
     } else {
       if (!code.getItem(file)) code.setItems([item]);
       code.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}

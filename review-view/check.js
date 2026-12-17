@@ -22,8 +22,42 @@ async function check() {
     git('config','user.name','Review Test');
     git('config','user.email','review@example.invalid');
     git('config','commit.gpgsign','false');
+    const cppBase = [
+      'namespace ccf {',
+      'class NetworkIdentitySubsystem {',
+      'public:',
+      '  void start_pq_chain(const CurrentServiceIdentity& current)',
+      '  {',
+      ...Array.from({length: 30}, (_, i) => `    int pad_a_${i} = ${i};`),
+      '    if (pq_key == nullptr)',
+      '    {',
+      '      old_deleted_check_1();',
+      '      old_deleted_check_2();',
+      '      old_deleted_check_3();',
+      '    }',
+      ...Array.from({length: 30}, (_, i) => `    int pad_b_${i} = ${i};`),
+      '  }',
+      '',
+      '  void process_pq_endorsement(',
+      '    const std::optional<CoseEndorsement>& pq_endorsement,',
+      '    const CoseEndorsement& classical) const noexcept',
+      '  {',
+      ...Array.from({length: 40}, (_, i) => `    int pad_c_${i} = ${i};`),
+      '    start_pq_chain(current);',
+      ...Array.from({length: 30}, (_, i) => `    int pad_d_${i} = ${i};`),
+      '  }',
+      '};',
+      '}'
+    ];
+    const cppHead = [
+      ...cppBase.slice(0, 37),
+      '      new_pq_check_1();',
+      '      new_pq_check_2();',
+      ...cppBase.slice(40)
+    ];
     write(file,original.join(''));
     write('split.txt',original.join(''));
+    write('subsystem.h',cppBase.join('\n')+'\n');
     write('context.txt','untouched\nsource context\n');
     git('add','.');
     git('commit','-m','base');
@@ -31,6 +65,7 @@ async function check() {
     write(file,head);
     const insert = Array.from({length:35},(_,i)=>`replacement ${79+i}\n`);
     write('split.txt',[...original.slice(4,82),...insert,...original.slice(83)].join(''));
+    write('subsystem.h',cppHead.join('\n')+'\n');
     write('wide.txt','x'.repeat(7996)+'TAIL\n'+'short\n'.repeat(3000));
     fs.mkdirSync(path.join(cwd,'sub'));
     write('sub/z.bin','\0binary');
@@ -358,6 +393,44 @@ async function check() {
     await page.locator('#refresh').click();
     await long.waitFor();
     assert.equal(await page.evaluate(() => document.querySelector('#code diffs-container').__cachedToken ?? null), null);
+
+    // Sticky current-function opening row (Tree-sitter C++ .h)
+    await page.setViewportSize({width:1050,height:500});
+    await open('subsystem.h');
+    await container('subsystem.h').locator('[data-line]').first().waitFor();
+    // Initial jump centers on the change inside start_pq_chain, past opening line 4
+    await page.locator('#fn-sticky').waitFor({state:'visible'});
+    const stickyStart = await page.evaluate(() => ({
+      text: document.querySelector('#fn-sticky .fn-text').textContent,
+      line: document.querySelector('#fn-sticky .fn-line').textContent,
+      pe: getComputedStyle(document.getElementById('fn-sticky')).pointerEvents
+    }));
+    assert.equal(stickyStart.text, 'void start_pq_chain(const CurrentServiceIdentity& current)');
+    assert.equal(stickyStart.line, '4');
+    assert.equal(stickyStart.pe, 'none');
+
+    // Scroll to top where opening line is visible -> sticky row hides
+    await page.evaluate(() => { document.getElementById('code').scrollTop = 0; });
+    await page.locator('#fn-sticky').waitFor({state:'hidden'});
+
+    // Scroll into multiline process_pq_endorsement (past its opening line and past start_pq_chain() call)
+    await page.evaluate(() => {
+      const pane = document.getElementById('code');
+      pane.scrollTop = pane.scrollHeight - pane.clientHeight;
+    });
+    await page.locator('#fn-sticky').getByText('void process_pq_endorsement(', {exact:true}).waitFor();
+
+    // Switch to plain-text file (hides) and back to cached subsystem.h (re-centers on first change in start_pq_chain)
+    await open('wide.txt');
+    await long.waitFor();
+    await page.locator('#fn-sticky').waitFor({state:'hidden'});
+    await open('subsystem.h');
+    await page.locator('#fn-sticky').getByText(stickyStart.text, {exact:true}).waitFor();
+
+    // Restore wide.txt & narrow viewport for remaining checks
+    await page.setViewportSize({width:430,height:580});
+    await open('wide.txt');
+    await long.waitFor();
     await page.route('**/review?*',async route=>{
       await route.fetch();
       await route.abort();
@@ -379,7 +452,7 @@ async function check() {
     server = await start(cwd,'main');
     const resumed = await (await fetch(server.url+'review')).json();
     assert.deepEqual(resumed.reviewed,[file,'wide.txt']);
-    assert.deepEqual(resumed.remaining,[file,'split.txt','sub/z.bin']);
+    assert.deepEqual(resumed.remaining,[file,'split.txt','sub/z.bin','subsystem.h']);
   } finally {
     await browser?.close();
     server?.close();

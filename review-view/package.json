@@ -3,14 +3,16 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node ../review-staging/check.js && node check.js"
+    "test": "node --test *.test.mjs && node ../review-staging/check.js && node check.js"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@pierre/diffs": "1.7.3",
     "@viz-js/viz": "3.32.0",
     "dockview": "8.11.1",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "tree-sitter-wasms": "0.1.13",
+    "web-tree-sitter": "0.20.8"
   },
   "devDependencies": {
     "playwright": "1.66.0"

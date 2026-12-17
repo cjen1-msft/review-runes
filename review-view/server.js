@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {build} = require('esbuild');
 const {review} = require('../review-staging/review');
+const {extractFunctions} = require('./functions');
 
 function diagrams(cwd) {
   const dir = path.join(cwd,'.vscode','semantic-views');
@@ -53,7 +54,24 @@ function mark(r, params) {
   r.stageRange(file,rev,first,scope === 'lines' ? last : undefined,side);
 }
 
-function documentFor(r, params) {
+async function functionsFor(r, params) {
+  const file = params.get('file');
+  if (!file || file.includes('\0') || path.isAbsolute(file) || file.split('/').includes('..'))
+    throw Error('Expected a repository-relative path.');
+  const mode = params.get('mode') || 'full';
+  if (!['remaining','reviewed','full'].includes(mode)) throw Error('Unknown view.');
+  const from = mode === 'full' ? r.base : r.version;
+  const to = mode === 'reviewed' ? r.base : r.head;
+  const oldText = r.text(file, from);
+  const newText = r.text(file, to);
+  const [oldSpans, newSpans] = await Promise.all([
+    extractFunctions(file, oldText),
+    extractFunctions(file, newText)
+  ]);
+  return {oldSpans, newSpans};
+}
+
+async function documentFor(r, params) {
   const file = params.get('file');
   if (!file || file.includes('\0') || path.isAbsolute(file) || file.split('/').includes('..'))
     throw Error('Expected a repository-relative path.');
@@ -63,7 +81,17 @@ function documentFor(r, params) {
   const from = mode === 'full' ? r.base : r.version;
   const to = mode === 'reviewed' ? r.base : r.head;
   if (params.has('context')) {
-    return {oldFile:{name:file,contents:r.text(file,from)},newFile:{name:file,contents:r.text(file,to)}};
+    const oldContents = r.text(file,from);
+    const newContents = r.text(file,to);
+    const [oldSpans, newSpans] = await Promise.all([
+      extractFunctions(file, oldContents),
+      extractFunctions(file, newContents)
+    ]);
+    return {
+      oldFile:{name:file,contents:oldContents},
+      newFile:{name:file,contents:newContents},
+      functions:{oldSpans,newSpans}
+    };
   }
   return {patch:r.patch(file,to,3,from)};
 }
@@ -79,7 +107,7 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
   const assets = new Map(bundle.outputFiles.map(f => [path.basename(f.path),f.contents]));
   assets.set('',fs.readFileSync(path.join(__dirname,'index.html')));
   assets.set('map',fs.readFileSync(path.join(__dirname,'../semantic-views/sidebar.html')));
-  const server = createServer((req,res) => {
+  const server = createServer(async (req,res) => {
     const url = URL.parse(req.url,'http://localhost');
     if (!url) return res.writeHead(400).end();
     const {pathname,searchParams} = url;
@@ -120,7 +148,8 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
         return send(200,{patch:r.fullPatch(),files:[...r.allowed],
           progress:partial.map(file => [file,progress(r,state,file)])});
       }
-      if (req.method === 'GET' && route === 'file') return send(200,documentFor(r,searchParams));
+      if (req.method === 'GET' && route === 'file') return send(200,await documentFor(r,searchParams));
+      if (req.method === 'GET' && route === 'functions') return send(200,await functionsFor(r,searchParams));
       if (req.method === 'PUT' && route === 'review') {
         mark(r,searchParams);
         res.setHeader('ETag',tag(r));
