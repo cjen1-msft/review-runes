@@ -1,5 +1,6 @@
 import {CodeView,hydratePartialDiff,parsePatchFiles} from '@pierre/diffs';
 import {blocks,project,actionFor,selectionFor} from './changes.mjs';
+import {createMountedCache,estimateEntryBytes} from './cache.mjs';
 import {listFiles} from './tree.js';
 import {minimap} from './minimap.js';
 import {createDockview,themeGithubDark,themeGithubLight} from 'dockview';
@@ -9,7 +10,9 @@ const map = document.querySelector('iframe');
 const parse = patch => parsePatchFiles(patch,{disableLineMatching:true,throwOnError:true}).flatMap(p=>p.files);
 const files = new Map();
 let state, maps, pending, anchor, busy = false;
-const current = () => el('code').hidden ? detail : branch;
+let activePane = el('code');
+let branch;
+const current = () => activePane.hidden ? detail : branch;
 const verb = mode => mode === 'remaining' ? 'Review' : 'Reopen';
 
 function notice(text = '',error = false) {
@@ -135,7 +138,7 @@ function updateList() {
   el('count').textContent = `${left} file${left === 1 ? '' : 's'} left`;
   listFiles(el('paths'),state,file=>show(file),checkbox);
   setPath(path);
-  for (const input of el('code').querySelectorAll('.check')) syncCheck(input);
+  for (const input of el('editor').querySelectorAll('.check')) syncCheck(input);
 }
 
 function progress(file,partial) {
@@ -237,10 +240,11 @@ function repaint() {
   updateActions();
 }
 
-function viewer(id) {
+function viewer(target, isDetail = false) {
+  const container = typeof target === 'string' ? el(target) : target;
   const code = new CodeView({
     diffStyle:'unified',diffIndicators:'classic',overflow:'wrap',stickyHeaders:true,
-    disableFileHeader:id === 'detail',enableLineSelection:true,hunkSeparators:'line-info',
+    disableFileHeader:isDetail,enableLineSelection:true,hunkSeparators:'line-info',
     expandUnchanged:true,lineDiffType:'none',tokenizeMaxLineLength:0,
     parseDiffOptions:{disableLineMatching:true},
     renderHeaderPrefix:(_,ctx)=>checkbox(ctx.item.id),
@@ -261,12 +265,78 @@ function viewer(id) {
       [data-column-number][data-linked]{background:#235f9b;color:white}
       [data-line][data-linked]{box-shadow:inset 0 0 0 1px #408bd0;background-color:#408bd01c}`
   });
-  code.setup(el(id));
+  code.setup(container);
   return code;
 }
-const branch = viewer('code');
-const detail = viewer('detail');
+const emptyPane = activePane;
+const emptyCode = viewer(emptyPane);
+branch = emptyCode;
+const detail = viewer('detail',true);
 const overview = minimap(el('minimap'));
+const mountedPanes = createMountedCache({
+  dispose(key, entry) {
+    entry.code.cleanUp();
+    entry.pane.remove();
+    overview.evict(key);
+  }
+});
+
+function setPaneInteractive(pane, active) {
+  const roots = [pane, ...Array.from(pane.querySelectorAll('diffs-container'), n => n.shadowRoot).filter(Boolean)];
+  for (const root of roots) {
+    for (const node of root.querySelectorAll('input,button,a,[tabindex]')) {
+      node.tabIndex = active ? 0 : -1;
+    }
+  }
+}
+
+function activatePane(pane, code, showPane = true) {
+  if (activePane !== pane) {
+    if (activePane.contains(document.activeElement)) document.activeElement.blur();
+    activePane.classList.remove('active');
+    activePane.removeAttribute('id');
+    activePane.setAttribute('aria-hidden','true');
+    setPaneInteractive(activePane,false);
+    pane.id = 'code';
+    pane.classList.add('active');
+    pane.removeAttribute('aria-hidden');
+    setPaneInteractive(pane,true);
+    activePane = pane;
+  }
+  el('code-host').hidden = !showPane;
+  activePane.hidden = !showPane;
+  branch = code;
+}
+
+function createPane() {
+  const pane = document.createElement('div');
+  pane.className = 'code-pane';
+  pane.setAttribute('aria-label','Code');
+  pane.setAttribute('aria-hidden','true');
+  el('code-host').appendChild(pane);
+  return {pane,code:viewer(pane)};
+}
+
+function clearMountedPanes() {
+  activatePane(emptyPane,emptyCode,true);
+  emptyCode.clearSelectedLines();
+  emptyCode.setItems([]);
+  mountedPanes.clear();
+  overview.reset();
+}
+
+function syncLinked(code, line) {
+  for (const {element} of code.getRenderedItems()) {
+    const root = element.shadowRoot;
+    if (!root) continue;
+    for (const cell of root.querySelectorAll('[data-linked]')) cell.removeAttribute('data-linked');
+    if (line) {
+      for (const cell of root.querySelectorAll(`[data-line="${line}"],[data-column-number="${line}"]`)) {
+        if (cell.dataset.lineType !== 'change-deletion') cell.setAttribute('data-linked','');
+      }
+    }
+  }
+}
 
 function itemFor(id,patch) {
   if (!/^@@ -/m.test(patch)) return {id,type:'file',file:{name:id,contents:patch,lang:'text'}};
@@ -294,18 +364,51 @@ async function show(file,view='full',line) {
     code.clearSelectedLines();
     anchor = {file,line};
     code.scrollTo({type:'line',id:file,lineNumber:line,side:view === 'full' ? 'additions' : undefined,align:'nearest'});
-    for (const {element} of code.getRenderedItems()) {
-      const root = element.shadowRoot;
-      for (const cell of root.querySelectorAll('[data-linked]')) cell.removeAttribute('data-linked');
-      for (const cell of root.querySelectorAll(`[data-line="${line}"],[data-column-number="${line}"]`)) {
-        if (cell.dataset.lineType !== 'change-deletion') cell.setAttribute('data-linked','');
+    syncLinked(code,line);
+    return;
+  }
+  if (view === 'full' && mountedPanes.has(file)) {
+    const entry = mountedPanes.touch(file);
+    if (line && entry.item.fileDiff && line > entry.item.fileDiff.additionLines.length)
+      return notice(`No line ${line} in ${file}.`,true);
+    setPath(file);
+    el('detail').hidden = true;
+    activatePane(entry.pane,entry.code,true);
+    if (!files.get(file)?.parts) notice('Saved marks no longer align with this diff. Only whole-file review is available.');
+    entry.code.clearSelectedLines();
+    anchor = line ? {file,line} : undefined;
+    const first = entry.changes[0];
+    const side = !line && first?.deletions ? 'deletions' : 'additions';
+    const target = line ?? (first && 1+(first.deletions ? first.oldIndex : first.newIndex));
+    if (target) {
+      if (entry.lastTarget !== target || entry.pane.scrollTop !== entry.lastScrollTop) {
+        entry.code.scrollTo({type:'line',id:file,lineNumber:target,side,align:line && entry.lastTarget === line ? 'nearest' : 'center'});
+        entry.lastTarget = target;
+        entry.lastScrollTop = entry.pane.scrollTop;
       }
+    } else {
+      entry.code.scrollTo({type:'item',id:file,align:'start'});
+      entry.lastTarget = undefined;
+      entry.lastScrollTop = entry.pane.scrollTop;
     }
+    overview.show(entry.pane,entry.item,entry.changes,file);
+    if (entry.etag !== state.etag) {
+      repaint();
+      entry.etag = state.etag;
+    } else {
+      syncLinked(entry.code,line);
+      updateActions();
+    }
+    mountedPanes.evict(file);
     return;
   }
   setPath(file);
-  el('code').hidden = view !== 'full';
   el('detail').hidden = view === 'full';
+  if (view === 'full') activatePane(emptyPane,emptyCode,true);
+  else {
+    el('code-host').hidden = true;
+    activePane.hidden = true;
+  }
   const code = current();
   code.clearSelectedLines();
   anchor = line ? {file,line} : undefined;
@@ -316,8 +419,7 @@ async function show(file,view='full',line) {
       item = files.get(file)?.item;
       if (!item) throw Error(`Not in the branch diff: ${file}`);
       if (!files.get(file).parts) notice('Saved marks no longer align with this diff. Only whole-file review is available.');
-      if (branch.getItem(file)) item = branch.getItem(file);
-      else branch.setItems([]);
+      emptyCode.setItems([]);
     } else {
       detail.setItems([]);
       const value = await read(`file?${new URLSearchParams({file,mode:view})}`,signal);
@@ -332,18 +434,30 @@ async function show(file,view='full',line) {
       const pair = await context(file,view,signal);
       if (signal.aborted) return;
       item = {...item,fileDiff:hydratePartialDiff('clone',diff,pair,{disableLineMatching:true})};
+      if (view === 'full' && files.has(file)) files.get(file).item = item;
     }
     if (line && item.fileDiff && line > item.fileDiff.additionLines.length)
       throw Error(`No line ${line} in ${file}.`);
-    if (!code.getItem(file)) code.setItems([item]);
     const changes = item.fileDiff ? blocks(item.fileDiff) : [];
     const first = changes[0];
     const side = view==='source' ? undefined : !line && first?.deletions ? 'deletions' : 'additions';
     const target = line ?? (first && 1+(first.deletions ? first.oldIndex : first.newIndex));
-    code.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
-      : {type:'item',id:file,align:'start'});
-    overview.show(el(view==='full'?'code':'detail'),item,changes);
-    repaint();
+    if (view === 'full') {
+      const {pane,code:fileCode} = createPane();
+      activatePane(pane,fileCode,true);
+      fileCode.setItems([item]);
+      fileCode.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
+        : {type:'item',id:file,align:'start'});
+      mountedPanes.set(file,{pane,code:fileCode,item,changes,lastScrollTop:pane.scrollTop,lastTarget:target,etag:state.etag},estimateEntryBytes(item),file);
+      overview.show(pane,item,changes,file);
+      repaint();
+    } else {
+      if (!code.getItem(file)) code.setItems([item]);
+      code.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
+        : {type:'item',id:file,align:'start'});
+      overview.show(el('detail'),item,changes);
+      repaint();
+    }
   } catch (error) {
     if (!signal.aborted) notice(error.message,true);
   }
@@ -367,7 +481,7 @@ for (const scope of ['lines','change']) el(scope).onclick = () => {
 
 function lock(locked) {
   busy = locked;
-  el('refresh').disabled = el('paths').inert = map.inert = el('code').inert = el('detail').inert = locked;
+  el('refresh').disabled = el('paths').inert = map.inert = el('code-host').inert = el('detail').inert = locked;
   updateActions();
 }
 
@@ -392,6 +506,7 @@ async function mark(file,action) {
   }
   if (problem) return refresh(problem);
   repaint();
+  if (mountedPanes.get(file)?.pane === activePane) mountedPanes.get(file).etag = state.etag;
 }
 
 async function refresh(message) {
@@ -417,8 +532,7 @@ async function refresh(message) {
       progress(item.id,partial.get(item.id));
     }
     updateList();
-    branch.clearSelectedLines();
-    branch.setItems([]);
+    clearMountedPanes();
     detail.setItems([]);
     overview.clear();
   } catch (error) {

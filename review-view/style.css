@@ -56,7 +56,10 @@ section { flex:1; min-width:0; display:flex; flex-direction:column }
 #minimap canvas { width:100%; display:block }
 #minimap div { position:absolute; width:100%; background:#6388af38; border-block:1px solid #6388af99; cursor:grab }
 #minimap:active div { cursor:grabbing; background:#6388af66 }
-#code, #detail { --diffs-font-family:var(--mono); flex:1; min-height:0; min-width:0; overflow:auto }
+#code-host { position:relative; flex:1; min-height:0; min-width:0; overflow:hidden }
+.code-pane { --diffs-font-family:var(--mono); position:absolute; inset:0; overflow:auto; background:var(--base); opacity:0; z-index:0; contain:layout style paint }
+.code-pane.active { opacity:1; z-index:1 }
+#detail { --diffs-font-family:var(--mono); flex:1; min-height:0; min-width:0; overflow:auto }
 footer { border-top:1px solid var(--line); min-height:46px; flex-wrap:wrap; font-size:12px }
 footer:not(:has(button:not([hidden]))) { display:none }
 #lines { background:#185ea7; color:white }

@@ -299,6 +299,43 @@ async function check() {
     await open('wide.txt');
     const long = container('wide.txt').locator('[data-line="1"]');
     await long.waitFor();
+    await page.evaluate(() => {
+      document.querySelector('#code diffs-container').__cachedToken = 'wide-v1';
+    });
+    await open('split.txt');
+    await container('split.txt').locator('[data-line]').first().waitFor();
+    const isolation = await page.evaluate(() => {
+      const panes = [...document.querySelectorAll('#code-host .code-pane')];
+      const active = document.getElementById('code');
+      const inactive = panes.filter(p => p !== active);
+      const rect = active.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      const focusableBad = inactive.flatMap(p => {
+        const roots = [p, ...Array.from(p.querySelectorAll('diffs-container'), n => n.shadowRoot).filter(Boolean)];
+        return roots.flatMap(r => [...r.querySelectorAll('input,button,a,[tabindex]')]).filter(el => el.tabIndex >= 0);
+      });
+      return {
+        inactiveCount: inactive.length,
+        allAriaHidden: inactive.every(p => p.getAttribute('aria-hidden') === 'true'),
+        focusableBad: focusableBad.length,
+        hitInActive: active.contains(hit),
+        inactiveScrollBefore: inactive.map(p => p.scrollTop)
+      };
+    });
+    assert.ok(isolation.inactiveCount >= 1);
+    assert.ok(isolation.allAriaHidden);
+    assert.equal(isolation.focusableBad, 0);
+    assert.ok(isolation.hitInActive);
+    await page.mouse.move(200, 300);
+    await page.mouse.wheel(0, 240);
+    const inactiveScrollAfter = await page.evaluate(() => {
+      const active = document.getElementById('code');
+      return [...document.querySelectorAll('#code-host .code-pane')].filter(p => p !== active).map(p => p.scrollTop);
+    });
+    assert.deepEqual(inactiveScrollAfter, isolation.inactiveScrollBefore);
+    await open('wide.txt');
+    await long.waitFor();
+    assert.equal(await page.evaluate(() => document.querySelector('#code diffs-container').__cachedToken), 'wide-v1');
     await page.evaluate(()=>document.fonts.ready);
     const wide = await long.evaluate(line=>{
       const scroller = line.closest('code');
@@ -320,6 +357,7 @@ async function check() {
     other.set('sub/z.bin',other.base);
     await page.locator('#refresh').click();
     await long.waitFor();
+    assert.equal(await page.evaluate(() => document.querySelector('#code diffs-container').__cachedToken ?? null), null);
     await page.route('**/review?*',async route=>{
       await route.fetch();
       await route.abort();
