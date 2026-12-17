@@ -80,7 +80,9 @@ I want to accept one change and keep reading. I hover a changed line and click
 the gutter checkmark for that change. For fewer lines, I click or drag the
 line numbers first. A selection can span several hunks. The tick reviews
 only pending changes; if all are reviewed, the arrow reopens them. Context
-is ignored and replacements include both sides. I keep my place.
+is ignored. Selecting added lines in a replacement leaves the deletion
+and other additions untouched. Without a selection the tick covers the
+whole change. I keep my place.
 The file stays **Unreviewed** until nothing remains.
 
 ### Finish a file

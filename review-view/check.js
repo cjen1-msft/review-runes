@@ -23,11 +23,14 @@ async function check() {
     git('config','user.email','review@example.invalid');
     git('config','commit.gpgsign','false');
     write(file,original.join(''));
+    write('split.txt',original.join(''));
     write('context.txt','untouched\nsource context\n');
     git('add','.');
     git('commit','-m','base');
     git('switch','-c','topic');
     write(file,head);
+    const insert = Array.from({length:35},(_,i)=>`replacement ${79+i}\n`);
+    write('split.txt',[...original.slice(4,82),...insert,...original.slice(83)].join(''));
     write('wide.txt','x'.repeat(7996)+'TAIL\n'+'short\n'.repeat(3000));
     fs.mkdirSync(path.join(cwd,'sub'));
     write('sub/z.bin','\0binary');
@@ -37,12 +40,13 @@ async function check() {
     git('add',file);
     const index = git('ls-files','--stage');
     fs.mkdirSync(path.join(cwd,'.vscode','semantic-views'),{recursive:true});
-    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="150">
+    write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180">
       <text y="20" data-file="${file}" data-line="200" data-open="review">Outside the hunk</text>
       <text y="50" data-file="${file}" data-line="2" data-open="review">First addition</text>
       <text y="80" data-file="context.txt" data-line="2">Source</text>
       <text y="110" data-file="${file}" data-line="201" data-open="review">Nearby</text>
       <text y="140" data-file="context.txt" data-line="1">Earlier source</text>
+      <text y="170" data-file="split.txt" data-line="90" data-open="review">Replacement</text>
     </svg>`);
 
     write('.vscode/semantic-views/Zoom.dot',`digraph {
@@ -250,6 +254,28 @@ async function check() {
     replaced.splice(1,0,...added.slice(0,2));
     assert.equal(marks(),replaced.join(''));
 
+    await map.locator('[data-file="split.txt"]').click();
+    const split = container('split.txt');
+    const number = n=>split.locator(`[data-column-number="${n}"][data-line-type="change-addition"]`);
+    await split.locator('[data-linked][data-line="90"]').waitFor();
+    await number(90).hover();
+    await drag(number(90),number(95));
+    await save(split.locator('.gutter[aria-label="Review selection"]'));
+    const partial = [...original];
+    partial.splice(83,0,...insert.slice(11,17));
+    assert.equal(review(cwd,'main').text('split.txt'),partial.join(''));
+    assert.deepEqual(await split.locator('[data-column-number][data-done]').evaluateAll(
+      cells=>cells.map(c=>Number(c.dataset.columnNumber))),[90,91,92,93,94,95]);
+    await drag(number(95),number(90));
+    await save(split.locator('.gutter[aria-label="Reopen selection"]'));
+    assert.equal(review(cwd,'main').text('split.txt'),original.join(''));
+    const deleted = split.locator('[data-column-number="83"][data-line-type="change-deletion"]');
+    await deleted.click({position:{x:30,y:8}});
+    await save(page.locator('#lines'));
+    assert.equal(review(cwd,'main').text('split.txt'),original.toSpliced(82,1).join(''));
+    await deleted.click({position:{x:30,y:8}});
+    await save(page.locator('#lines'));
+    assert.equal(review(cwd,'main').text('split.txt'),original.join(''));
     await page.locator('#files').click();
     const open = name => page.locator(`#paths button[title="${name}"]`).click();
     await open(file);
@@ -315,7 +341,7 @@ async function check() {
     server = await start(cwd,'main');
     const resumed = await (await fetch(server.url+'review')).json();
     assert.deepEqual(resumed.reviewed,[file,'wide.txt']);
-    assert.deepEqual(resumed.remaining,[file,'sub/z.bin']);
+    assert.deepEqual(resumed.remaining,[file,'split.txt','sub/z.bin']);
   } finally {
     await browser?.close();
     server?.close();

@@ -171,7 +171,7 @@ function updateActions() {
   const label = verb(action?.mode);
   el('change').hidden = !action || (!replacement && action.last-action.first+1 === block[action.side]);
   if (action) el('change').textContent = `${label} change (-${block.deletions} +${block.additions})`;
-  el('lines').hidden = !action || !!replacement;
+  el('lines').hidden = !action || !!action.whole;
   el('lines').textContent = `${label} ${action?.first === action?.last ? 'line' : 'selection'}`;
 }
 
@@ -193,7 +193,7 @@ function gutterAction(file,line) {
   const selection = current().getSelectedLines();
   if (selection?.id === file) {
     const action = selected();
-    if (action) return {...action,scope:action.change?.deletions && action.change.additions ? 'change' : 'lines'};
+    if (action) return {...action,scope:action.whole ? 'change' : 'lines'};
     return;
   }
   if (!line) return;
@@ -244,7 +244,7 @@ function viewer(id) {
     expandUnchanged:true,lineDiffType:'none',tokenizeMaxLineLength:0,
     parseDiffOptions:{disableLineMatching:true},
     renderHeaderPrefix:(_,ctx)=>checkbox(ctx.item.id),
-    enableGutterUtility:true,renderGutterUtility:gutter,
+    pointerEventsOnScroll:true,enableGutterUtility:true,renderGutterUtility:gutter,
     onLineEnter:(_,ctx)=>queueMicrotask(()=>syncGutter(ctx)),
     onSelectedLinesChange:selection=>{
       if (selection) setPath(selection.id);
@@ -351,12 +351,14 @@ async function show(file,view='full',line) {
 
 function apply(file,action,scope) {
   const {mode,side,first,last,change} = action;
-  if (action.ranges) return mark(file,{mode,scope:'selection',ranges:JSON.stringify(action.ranges)});
+  let ranges = action.ranges ?? {[side]:{first,last}};
   if (scope === 'change') {
-    const index = side === 'additions' ? change.newIndex : change.oldIndex;
-    return mark(file,{mode,side,scope:'lines',first:index+1,last:index+change[side]});
+    const {oldIndex,newIndex,deletions,additions} = change;
+    ranges = {};
+    if (deletions) ranges.deletions = {first:oldIndex+1,last:oldIndex+deletions};
+    if (additions) ranges.additions = {first:newIndex+1,last:newIndex+additions};
   }
-  return mark(file,{mode,side,scope,first,last});
+  return mark(file,{mode,scope:'selection',ranges:JSON.stringify(ranges)});
 }
 for (const scope of ['lines','change']) el(scope).onclick = () => {
   const action = selected();

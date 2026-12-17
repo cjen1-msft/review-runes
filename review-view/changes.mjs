@@ -33,10 +33,14 @@ export function project(full,partial) {
     const edit = edits[i];
     // A reviewed run may contain gaps that are still pending (or vice versa).
     const next = edits[i+1];
-    if (!edit.additions && next && next.oldIndex < edit.oldIndex+edit.deletions) {
+    if (next && next.oldIndex < edit.oldIndex+edit.deletions) {
       if (next.deletions || next.mode === edit.mode) return;
       const length = next.oldIndex-edit.oldIndex;
-      edits.splice(i+2,0,{...edit,oldIndex:next.oldIndex,deletions:edit.deletions-length});
+      const split = {...edit,oldIndex:next.oldIndex,deletions:edit.deletions-length};
+      // Retained base lines precede accepted HEAD lines in a replacement.
+      if (edit.mode === 'reviewed') split.additions = 0;
+      else edit.additions = 0;
+      edits.splice(i+2,0,split);
       edit.deletions = length;
     }
     const {oldIndex,deletions,additions,mode} = edit;
@@ -57,7 +61,7 @@ export function project(full,partial) {
       if (!part || part.oldIndex !== block.oldIndex+removed || part.newIndex !== block.newIndex+added) return;
       removed += part.deletions;
       added += part.additions;
-      if (block.additions && block.deletions && (removed !== block.deletions || added !== block.additions)) return;
+      part.block = block;
     }
     if (removed !== block.deletions || added !== block.additions) return;
   }
@@ -70,7 +74,7 @@ export function selectionFor(parts,{start,end,side,endSide=side}) {
   if (!parts || !side) return;
   const actions = [];
   for (const part of parts) {
-    const {oldIndex,newIndex,deletions,additions} = part;
+    const {oldIndex,newIndex,deletions,additions} = part.block ?? part;
     const position = (line,column) => {
       if (column === 'deletions') {
         const n = line-oldIndex;
@@ -83,12 +87,19 @@ export function selectionFor(parts,{start,end,side,endSide=side}) {
     const first = Math.max(1,Math.min(a,b));
     const last = Math.min(deletions+additions,Math.max(a,b));
     if (first > last) continue;
-    const offset = deletions ? oldIndex : newIndex;
-    actions.push(actionFor([part],{side:deletions ? 'deletions' : 'additions',
-      start:offset+(deletions && additions ? 1 : first),
-      end:offset+(deletions && additions ? deletions : last)}));
+    for (const column of ['deletions','additions']) {
+      const old = column === 'deletions';
+      const offset = old ? part.oldIndex : part.newIndex;
+      const origin = old ? oldIndex : newIndex-deletions;
+      const from = Math.max(offset+1,origin+first);
+      const to = Math.min(offset+part[column],origin+last);
+      if (from <= to) actions.push(actionFor([part],{side:column,start:from,end:to}));
+    }
   }
   if (actions.length < 2) return actions[0];
+  if (actions.length === 2 && actions[0].change === actions[1].change &&
+      actions.every(a=>a.last-a.first+1 === a.change[a.side]))
+    return {...actions[0],whole:true};
   const mode = actions.some(a=>a.mode==='remaining') ? 'remaining' : 'reviewed';
   const ranges = {};
   for (const action of actions) {

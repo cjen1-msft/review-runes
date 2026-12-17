@@ -131,13 +131,27 @@ exports.review = function review(cwd, ref) {
     save(tree);
   }
   function stageRange(file, rev, first, last, side) {
-    return stageRanges(file,rev,{[side || 'inline']:{first,last}});
+    return stageRanges(file,rev,{[side || 'inline']:{first,last}},true);
   }
-  function stageRanges(file, rev, ranges) {
+  function stageRanges(file, rev, ranges, wholeReplacement = false) {
     const original = text(file);
     const lines = original.split(/(?<=\n)/);
     const desired = text(file,rev).split(/(?<=\n)/);
     for (const {oldIndex,newIndex,deletions:n,additions:m} of changes(file,rev).reverse()) {
+      if (!wholeReplacement) {
+        const remove = ranges.deletions, add = ranges.additions;
+        const from = remove ? Math.max(0,remove.first-1-oldIndex) : 0;
+        const to = remove ? Math.min(n,remove.last-oldIndex) : 0;
+        const start = add ? Math.max(newIndex,add.first-1) : 0;
+        const end = add ? Math.min(newIndex+m,add.last) : 0;
+        // The checkpoint stores unreviewed base rows before reviewed HEAD rows.
+        if (to > from) lines.splice(oldIndex+from,to-from);
+        if (end > start) {
+          const retained = n-Math.max(0,to-from);
+          lines.splice(oldIndex+(rev === head ? retained : 0),0,...desired.slice(start,end));
+        }
+        continue;
+      }
       const removed = ranges.deletions;
       const oldSide = n && removed && oldIndex < (removed.last ?? removed.first) &&
         oldIndex+n >= removed.first;
