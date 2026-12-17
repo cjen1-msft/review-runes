@@ -2,6 +2,7 @@ import {CodeView,hydratePartialDiff,parsePatchFiles} from '@pierre/diffs';
 import {blocks,project,actionFor,selectionFor} from './changes.mjs';
 import {createMountedCache,estimateEntryBytes} from './cache.mjs';
 import {findEnclosingFunction} from './functions.mjs';
+import {jumpPosition} from './navigation.mjs';
 import {listFiles} from './tree.js';
 import {minimap} from './minimap.js';
 import {createDockview,themeGithubDark,themeGithubLight} from 'dockview';
@@ -423,21 +424,14 @@ function jump(code,file,line,side) {
   if (rect) {
     const height = code.getHeight();
     const top = code.getItemTopOffset()+rect.top-code.getScrollTop();
-    const bottom = top+rect.height;
     const header = side ? activePane.querySelector('diffs-container')?.shadowRoot
       ?.querySelector('[data-diffs-header]')?.offsetHeight ?? 0 : 0;
     const inset = header + (fnSticky.hidden ? 0 : fnSticky.offsetHeight);
     const selected = anchor?.file === file && anchor.line === line;
-    const y = top+rect.height/2;
-    const upper = Math.max(height*.1,inset+rect.height/2);
-    if (!selected && y >= upper && y <= height*.9) return;
+    const y = jumpPosition({height,top,rowHeight:rect.height,inset,selected});
+    if (y === null) return;
     // Pierre's positive centre offset scrolls down, moving the line up.
-    if (!selected || bottom <= inset || top >= height) {
-      if (y < upper && inset-y <= 2*height)
-        target.offset = height/2-upper;
-      else if (y > height*.9 && y-height <= 2*height)
-        target.offset = -height*.4;
-    }
+    target.offset = height/2-y;
   }
   code.scrollTo(target);
 }
