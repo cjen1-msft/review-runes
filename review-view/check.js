@@ -435,6 +435,20 @@ async function check() {
     assert.equal(stickyStart.line, '4');
     assert.equal(stickyStart.pe, 'none');
 
+    // The previous function's closing brace is behind the sticky row.
+    const nextOpening = container('subsystem.h').locator('[data-line]').filter({hasText:'void process_pq_endorsement('});
+    await page.locator('#code').evaluate(pane=>pane.scrollTop=pane.scrollHeight/2);
+    await nextOpening.waitFor();
+    await nextOpening.evaluate(row=>{
+      const pane = document.getElementById('code');
+      const header = row.getRootNode().querySelector('[data-diffs-header]');
+      const height = row.getBoundingClientRect().height;
+      pane.scrollTop += row.getBoundingClientRect().top-header.getBoundingClientRect().bottom-height-3;
+    });
+    await page.locator('#fn-sticky').waitFor({state:'hidden'});
+    await page.locator('#code').evaluate(pane=>pane.scrollTop-=150);
+    await page.locator('#fn-sticky').getByText(stickyStart.text,{exact:true}).waitFor();
+
     // Scroll to top where opening line is visible -> sticky row hides
     await page.evaluate(() => { document.getElementById('code').scrollTop = 0; });
     await page.locator('#fn-sticky').waitFor({state:'hidden'});

@@ -311,9 +311,11 @@ function updateSticky() {
   const header = root.querySelector('[data-diffs-header]');
   const headerHeight = header ? Math.max(0, Math.round(header.getBoundingClientRect().bottom - paneRect.top)) : 0;
   const clipTop = paneRect.top + headerHeight;
+  // Measure the same boundary even when hidden, or the header can toggle itself.
+  const bodyTop = clipTop + fnSticky.getBoundingClientRect().height;
   let topRow = null;
   for (const row of root.querySelectorAll('[data-line]')) {
-    if (row.getBoundingClientRect().bottom > clipTop + 1) {
+    if (row.getBoundingClientRect().bottom > bodyTop + 1) {
       topRow = row;
       break;
     }
@@ -424,7 +426,7 @@ function jump(code,file,line,side) {
     const bottom = top+rect.height;
     const header = side ? activePane.querySelector('diffs-container')?.shadowRoot
       ?.querySelector('[data-diffs-header]')?.offsetHeight ?? 0 : 0;
-    const inset = header + fnSticky.offsetHeight;
+    const inset = header + (fnSticky.hidden ? 0 : fnSticky.offsetHeight);
     const selected = anchor?.file === file && anchor.line === line;
     if (!selected && bottom > inset && top < height) return;
     const y = top+rect.height/2;
