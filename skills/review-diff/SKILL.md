@@ -3,11 +3,18 @@ name: review-diff
 description: Walk a diff in Review Runes.
 ---
 
-Invoke `/review-diff-view` with the requested base. Read `git diff <base>...HEAD`
-and choose questions worth exploring, not a coverage target. Delegate
-independent analysis when useful, e.g. ask a subagent to trace the old
-signing rule at the merge base while you trace HEAD. Link to exact HEAD
-statements. Share the URL and suggest a first click.
+1. **Draft immediately.** Invoke `/review-diff-view` with the requested base.
+   Skim `git diff <base>...HEAD` and draft clickable diagrams for the most
+   useful questions. Link to exact HEAD statements. Aim for a usable link
+   in under a minute; start with one diagram rather than delay for coverage.
+2. **Share before reviewing.** As soon as the first diagram is live, send
+   the URL, diagram title and suggested first click in a progress message.
+   Tell the user they can start now. Continue without waiting for a reply.
+3. **Improve in place.** Only after sharing the link, invoke `/user-story-review`
+   on the rendered diagrams. Can readers explain what changed, follow the
+   arrows and reach the code that proves it? Delegate independent analysis
+   as useful. Revise the same DOT files so improvements hot-reload at the
+   shared URL. Leave review marks untouched.
 
 Worked examples from CCF #9001. Adapt them to the actual code.
 
