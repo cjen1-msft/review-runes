@@ -92,7 +92,8 @@ window.addEventListener('message',({source,data}) => {
     layout.postMessage({dot,width,folded,request});
     return;
   }
-  const target = data?.target;
+  if (!data || !Object.hasOwn(data,'target')) return;
+  const target = data.target;
   if (!target || !['source','review'].includes(target.open) || !Number.isSafeInteger(target.line) ||
       target.line < 1 || typeof target.file !== 'string') return notice('Invalid diagram link.',true);
   show(target.file,target.open === 'source' ? 'source' : 'full',target.line);

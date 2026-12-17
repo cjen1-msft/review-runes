@@ -115,6 +115,17 @@ async function check() {
     await map.locator('[aria-expanded="false"]').click();
     await map.locator('[data-file="sample.txt"]').click();
     await sample.locator('[data-linked][data-line="2"]').waitFor();
+    const sidebar = page.frames().find(frame=>frame.url()===server.url+'map');
+    await sidebar.evaluate(()=>parent.postMessage({target:{file:'sample.txt',open:'review',line:0}},'*'));
+    await page.getByText('Invalid diagram link.').waitFor();
+    await map.locator('[data-file="sample.txt"]').click();
+    await page.locator('#status').waitFor({state:'hidden'});
+    await page.evaluate(()=>{
+      window.received = new Promise(resolve=>window.addEventListener('message',()=>resolve(),{once:true}));
+    });
+    await sidebar.evaluate(()=>parent.postMessage({type:'resize'},'*'));
+    await page.evaluate(()=>window.received);
+    assert.equal(await page.locator('#status').textContent(),'');
     await map.locator('select').selectOption({label:'Extra.dot'});
     await map.getByText('newStep').waitFor();
     write(extra+'.tmp','digraph { savedStep }');
