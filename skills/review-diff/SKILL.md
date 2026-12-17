@@ -3,23 +3,69 @@ name: review-diff
 description: Walk a diff in Review Runes.
 ---
 
-Invoke `/review-diff-view` first with the requested base. Work solo, under
-a minute. Read `git diff <base>...HEAD` selectively. Explain a slice, not
-the whole PR. Create diagrams for useful views:
+Invoke `/review-diff-view` with the requested base. Read `git diff <base>...HEAD`
+and choose questions worth exploring, not a coverage target. Delegate
+independent analysis when useful, e.g. ask a subagent to trace the old
+signing rule at the merge base while you trace HEAD. Link to exact HEAD
+statements. Share the URL and suggest a first click.
 
-- Behaviour flow: trace one event from trigger to observable result.
-  Group guards; spend clicks on what changes state and where it is read.
-  Don't jump over the commit, hook or callback that enables the next step.
-- State machine: isolate one reachable cycle, not test-only transitions.
-  Name states by observable behaviour and retained data. Link each to
-  its proof. Label arrows with short events and draw the return edge.
-  What survived rollback? Return to that state, not necessarily startup.
-- Behaviour diff: verify both versions under the same conditions.
-  Distinguish preflight from later failures. Draw each flow explicitly
-  in a DOT cluster with distinct node IDs, e.g.
-  `subgraph cluster_old { label="Before"; color=red; ... }`
-  and a green `After` cluster.
+Worked examples from CCF #9001. Adapt them to the actual code.
 
-Use short prose, not symbol names. Pick exact one-based statements with
-`git grep -n ... HEAD -- <files>`; never link punctuation, comments or
-nearby declarations. Share the URL and first click.
+### Behaviour diff: Does holding the key still suffice?
+
+Draw shared context once. Highlight the changed rule and its consequence
+inside the diagram. Use words as well as colour.
+
+```dot
+digraph {
+  held [label="Signer holds an ML-DSA key" file="src/node/node_state.h" line=3343]
+  subgraph cluster_removed {
+    label="Removed"; color=red
+    old [label="Key alone sufficed" file="src/node/history.h" line=473]
+  }
+  subgraph cluster_added {
+    label="Added"; color=green
+    check [label="Check identity in\nthe signed prefix" file="src/node/history.h" line=418]
+    skip [label="Inactive key:\nclassical only" file="src/node/history.h" line=473]
+    check -> skip [label="PQ absent"]
+  }
+  sign [label="Include ML-DSA" file="src/node/history.h" line=475]
+  held -> old -> sign
+  held -> check
+  check -> sign [label="matching PQ"]
+}
+```
+
+### Behaviour flow: What enables the first dual signature?
+
+```dot
+digraph {
+  vote [label="Apply approved activation" file="samples/constitutions/default/actions.js" line=1837]
+  stage [label="Stage the public identity" file="src/node/internal_tables_access.h" line=535]
+  hold [label="Hold the private key locally\nStill classical only" file="src/node/node_state.h" line=3343]
+  hook [label="Record the active identity\nat this ledger version" file="src/node/history.h" line=670]
+  sign [label="Add ML-DSA alongside\nthe classical signature" file="src/node/history.h" line=475]
+  vote -> stage -> hold
+  hold -> hook [label="transaction applies"]
+  hook -> sign [label="next signature"]
+}
+```
+
+### State machine: What survives live activation and rollback?
+
+Show the whole machine for the behaviour, including retries, exits and
+states that look alike but allow different next steps.
+
+```dot
+digraph {
+  start [label="Classical only\nNo PQ key" file="src/node/node_state.h" line=1801]
+  held [label="Classical only\nPending key retained" file="src/node/node_state.h" line=3343]
+  active [label="Dual signing\nLocally active" file="src/node/history.h" line=473]
+  final [label="Dual signing\nPending key now committed" file="src/node/identity.h" line=229]
+  start -> held [label="prepare key"]
+  held -> held [label="retry reuses key"]
+  held -> active [label="apply\nidentity"]
+  active -> held [label="roll back\npast write"]
+  active -> final [label="global commit"]
+}
+```
