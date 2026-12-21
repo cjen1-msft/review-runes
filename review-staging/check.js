@@ -24,8 +24,30 @@ try {
 }
 `);
     write('example.cpp','void f() {\n  call();\n}\n');
-    git('add','example.cpp','guard.cpp');
+    const cache = body => `void cache()
+{
+  if (ready)
+  {
+${body}
+  }
+}
+`;
+    const before = `    auto it = raw_store_sizes.find(seq);
+    if (it != raw_store_sizes.end())
+    {
+      cache_size += it->second;
+    }`;
+    const after = `    // Count only entries owned by a request.
+    // Update the size after the lookup.
+    auto details = get_details(seq);
+    if (details != nullptr)
+    {
+      update_store_raw_size(details, size);
+    }`;
+    write('cache.cpp',cache(before));
+    git('add','example.cpp','guard.cpp','cache.cpp');
     git('commit','-m','before');
+    write('cache.cpp',cache(after));
     write('guard.cpp',`void f()
 {
   if (!endorsement.previous_version)
@@ -39,6 +61,11 @@ try {
     git('commit','-am','after');
     const r = require('./review').review(cwd,'HEAD~');
     const patch = r.fullPatch();
+    // Aligned inner braces are changed; the enclosing block stays context.
+    assert.deepEqual(r.changes('cache.cpp',r.head),[
+      {oldIndex:4,newIndex:4,deletions:5,additions:7}
+    ]);
+    assert.ok(patch.includes(`   {\n-${before.replaceAll('\n','\n-')}\n+${after.replaceAll('\n','\n+')}\n   }\n`));
     assert.match(patch,/@@ -1,3 \+1,5 @@\n/);
     assert.ok(patch.includes('+  if (!endorsement.previous_version)\n+  {\n+    return;\n+  }\n'),
       'Expected the affine-gap fork to keep the new guard together');

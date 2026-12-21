@@ -20,7 +20,8 @@ Requires Python 3 and `difft` on PATH. For Fleet's affine-gap behaviour use
 `cjen1-msft/difftastic` at `c12db33`. Run `REVIEW_RUNES_DIFF=difftastic npm test`
 to check that a replacement guard stays together. This uses Difftastic's
 experimental JSON line pairs for both the display and checkpoint diffs.
-Only byte-identical lines become context. Git handles missing alignments,
+Only byte-identical lines that Difftastic leaves unchanged on both sides
+become context. Git handles missing alignments,
 file creation, deletion and mode changes. If one partial diff groups lines
 differently, the viewer reconstructs its marks from the other comparison
 and checks the result against Git. Only when neither alignment works is

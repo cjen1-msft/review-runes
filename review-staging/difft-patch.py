@@ -1,7 +1,7 @@
 """Run in a Git checkout: python3 difft-patch.py BASE HEAD > changes.patch
 
-Git supplies both files to --driver. Only byte-identical aligned lines
-can become context, even if Difftastic considers a reformat unchanged.
+Git supplies both files to --driver. Context must be byte-identical
+and unchanged on both sides of Difftastic's display alignment.
 """
 import difflib
 import json
@@ -18,14 +18,21 @@ def lines(blob):
 
 
 class Alignment(difflib.SequenceMatcher):
-    def __init__(self, old, new, pairs):
+    def __init__(self, old, new, result):
         super().__init__(None, old, new)
+        # Difftastic can align changed rows, including identical braces.
+        changed = {"lhs": set(), "rhs": set()}
+        for chunk in result["chunks"]:
+            for row in chunk:
+                for side, line in row.items():
+                    if line and line["changes"]:
+                        changed[side].add(line["line_number"])
         self.blocks = []
         x = y = 0
-        for i, j in pairs:
+        for i, j in result["aligned_lines"]:
             if i is None or j is None or not (x <= i < len(old) and y <= j < len(new)):
                 continue
-            if old[i] != new[j]:
+            if i in changed["lhs"] or j in changed["rhs"] or old[i] != new[j]:
                 continue
             if self.blocks and (i, j) == (x, y):
                 a, b, n = self.blocks.pop()
@@ -46,7 +53,7 @@ def patch(name, left, right, context):
         return None
     old, new = lines(left.read_bytes()), lines(right.read_bytes())
     output = bytearray(f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n".encode())
-    for group in Alignment(old, new, result["aligned_lines"]).get_grouped_opcodes(context):
+    for group in Alignment(old, new, result).get_grouped_opcodes(context):
         _, a, _, b, _ = group[0]
         _, _, x, _, y = group[-1]
         output.extend(f"@@ -{a+int(x>a)},{x-a} +{b+int(y>b)},{y-b} @@\n".encode())
