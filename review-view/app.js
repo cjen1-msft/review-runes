@@ -2,7 +2,7 @@ import {CodeView,hydratePartialDiff,parsePatchFiles} from '@pierre/diffs';
 import {blocks,project,actionFor,selectionFor} from './changes.mjs';
 import {createMountedCache,estimateEntryBytes} from './cache.mjs';
 import {findEnclosingFunction} from './functions.mjs';
-import {jumpPosition} from './navigation.mjs';
+import {createBreadcrumbs,jumpPosition} from './navigation.mjs';
 import {listFiles} from './tree.js';
 import {minimap} from './minimap.js';
 import {createDockview,themeGithubDark,themeGithubLight} from 'dockview';
@@ -12,6 +12,7 @@ const map = document.querySelector('iframe');
 const parse = patch => parsePatchFiles(patch,{disableLineMatching:true,throwOnError:true}).flatMap(p=>p.files);
 const files = new Map();
 let state, maps, pending, anchor, busy = false;
+const breadcrumbs = createBreadcrumbs();
 let activePane = el('code');
 let branch;
 const current = () => activePane.hidden ? detail : branch;
@@ -386,6 +387,8 @@ function createPane() {
 }
 
 function clearMountedPanes() {
+  breadcrumbs.clear();
+  anchor = undefined;
   hideSticky();
   activatePane(emptyPane,emptyCode,true);
   emptyCode.clearSelectedLines();
@@ -418,22 +421,47 @@ function itemFor(id,patch) {
   return {id,type:'diff',fileDiff};
 }
 
-function jump(code,file,line,side) {
-  const target = {type:'line',id:file,lineNumber:line,side,align:'center'};
+function lineTarget({file,line,view}) {
+  return {type:'line',id:file,lineNumber:line,side:view === 'full' ? 'additions' : undefined,align:'center'};
+}
+
+function placement(code,target,selected=false) {
   const rect = code.getScrollTargetRect(target);
   if (rect) {
     const height = code.getHeight();
     const top = code.getItemTopOffset()+rect.top-code.getScrollTop();
-    const header = side ? activePane.querySelector('diffs-container')?.shadowRoot
+    const header = target.side ? activePane.querySelector('diffs-container')?.shadowRoot
       ?.querySelector('[data-diffs-header]')?.offsetHeight ?? 0 : 0;
     const inset = header + (fnSticky.hidden ? 0 : fnSticky.offsetHeight);
-    const selected = anchor?.file === file && anchor.line === line;
     const y = jumpPosition({height,top,rowHeight:rect.height,inset,selected});
-    if (y === null) return;
-    // Pierre's positive centre offset scrolls down, moving the line up.
-    target.offset = height/2-y;
+    return {y,offset:height/2-(top+rect.height/2)};
   }
-  code.scrollTo(target);
+}
+
+function navigationTarget(next,mounted) {
+  const code = current();
+  const target = lineTarget(next);
+  if (mounted) {
+    const selected = anchor?.line === next.line;
+    const y = placement(code,target,selected)?.y;
+    if (y === null) {
+      breadcrumbs.jump(anchor,next);
+      return;
+    }
+    if (y !== undefined) target.offset = code.getHeight()/2-y;
+    if (selected) return target;
+  }
+  const previous = anchor && code.getItem(anchor.file) && placement(code,lineTarget(anchor));
+  const offset = breadcrumbs.jump(anchor,next,previous?.y === null ? previous.offset : undefined);
+  if (offset !== undefined) target.offset = offset;
+  return target;
+}
+
+function initialTarget(file,first) {
+  if (!first) return {type:'item',id:file,align:'start'};
+  const side = first.deletions ? 'deletions' : 'additions';
+  const lineNumber = 1+(first.deletions ? first.oldIndex : first.newIndex);
+  return {type:'line',id:file,lineNumber,side,align:'center'};
 }
 
 async function show(file,view='full',line) {
@@ -444,17 +472,20 @@ async function show(file,view='full',line) {
   diffPanel.api.setActive();
   notice();
   const mounted = current() === (view === 'full' ? branch : detail) && current().getItem(file);
+  const next = line ? {file,line,view} : undefined;
   if (mounted && line) {
     const length = mounted.fileDiff?.additionLines.length ?? mounted.file.contents.split(/(?<=\n)/).length;
     if (line > length) return notice(`No line ${line} in ${file}.`,true);
     const code = current();
     code.clearSelectedLines();
-    jump(code,file,line,view === 'full' ? 'additions' : undefined);
-    anchor = {file,line};
+    const target = navigationTarget(next,true);
+    if (target) code.scrollTo(target);
+    anchor = next;
     syncLinked(code,line);
     scheduleSticky();
     return;
   }
+  const destination = next && navigationTarget(next,false);
   hideSticky();
   sourceSpans = undefined;
   if (view === 'full' && mountedPanes.has(file)) {
@@ -466,12 +497,8 @@ async function show(file,view='full',line) {
     activatePane(entry.pane,entry.code,true);
     if (!files.get(file)?.parts) notice('Saved marks no longer align with this diff. Only whole-file review is available.');
     entry.code.clearSelectedLines();
-    anchor = line ? {file,line} : undefined;
-    const first = entry.changes[0];
-    const side = !line && first?.deletions ? 'deletions' : 'additions';
-    const target = line ?? (first && 1+(first.deletions ? first.oldIndex : first.newIndex));
-    entry.code.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
-      : {type:'item',id:file,align:'start'});
+    anchor = next;
+    entry.code.scrollTo(destination ?? initialTarget(file,entry.changes[0]));
     overview.show(entry.pane,entry.item,entry.changes,file);
     if (entry.etag !== state.etag) {
       repaint();
@@ -493,7 +520,7 @@ async function show(file,view='full',line) {
   }
   const code = current();
   code.clearSelectedLines();
-  anchor = line ? {file,line} : undefined;
+  anchor = next;
   overview.clear();
   try {
     let item;
@@ -527,15 +554,12 @@ async function show(file,view='full',line) {
     if (line && item.fileDiff && line > item.fileDiff.additionLines.length)
       throw Error(`No line ${line} in ${file}.`);
     const changes = item.fileDiff ? blocks(item.fileDiff) : [];
-    const first = changes[0];
-    const side = view==='source' ? undefined : !line && first?.deletions ? 'deletions' : 'additions';
-    const target = line ?? (first && 1+(first.deletions ? first.oldIndex : first.newIndex));
+    const target = destination ?? initialTarget(file,changes[0]);
     if (view === 'full') {
       const {pane,code:fileCode} = createPane();
       activatePane(pane,fileCode,true);
       fileCode.setItems([item]);
-      fileCode.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
-        : {type:'item',id:file,align:'start'});
+      fileCode.scrollTo(target);
       const entry = {pane,code:fileCode,item,changes,fnSpans,etag:state.etag};
       mountedPanes.set(file,entry,estimateEntryBytes(item),file);
       if (!fnSpans) {
@@ -551,8 +575,7 @@ async function show(file,view='full',line) {
       scheduleSticky();
     } else {
       if (!code.getItem(file)) code.setItems([item]);
-      code.scrollTo(target ? {type:'line',id:file,lineNumber:target,side,align:'center'}
-        : {type:'item',id:file,align:'start'});
+      code.scrollTo(target);
       overview.show(el('detail'),item,changes);
       repaint();
       scheduleSticky();

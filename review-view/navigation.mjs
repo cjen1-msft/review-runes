@@ -8,3 +8,23 @@ export function jumpPosition({height,top,rowHeight,inset,selected}) {
   if (y > height*.9) return height*.9;
   return null;
 }
+
+export function createBreadcrumbs(limit=16) {
+  const positions = new Map();
+  const key = ({view,file,line}) => `${view}:${line}:${file}`;
+  return {
+    jump(previous,next,position) {
+      const destination = key(next);
+      const saved = positions.get(destination);
+      positions.delete(destination);
+      if (previous && position !== undefined) {
+        const origin = key(previous);
+        positions.delete(origin);
+        positions.set(origin,position);
+        if (positions.size > limit) positions.delete(positions.keys().next().value);
+      }
+      return saved;
+    },
+    clear() { positions.clear(); }
+  };
+}

@@ -226,13 +226,28 @@ async function check() {
     await map.getByText('Nearby').click();
     await expectPosition(201,.5);
     assert.equal(await sample.locator('[data-linked][data-line="200"]').count(),0);
+    const scroll = () => page.locator('#code').evaluate(pane=>pane.scrollTop);
+    const expectScroll = position => page.waitForFunction(
+      y=>document.getElementById('code').scrollTop === y,position);
+    await page.locator('#code').evaluate(pane=>pane.scrollTop+=75);
+    const nearbyScroll = await scroll();
+    await map.getByText('Below').click();
+    await expectPosition(235,.9);
+    await map.getByText('Nearby').click();
+    await sample.locator('[data-line="201"][data-linked]').waitFor();
+    await expectScroll(nearbyScroll);
     await map.getByText('Below').click();
     await expectPosition(235,.9);
     await map.getByText('Outside the hunk').click();
     await expectPosition(200,.1);
     await map.getByText('Outside the hunk').click();
     await expectPosition(200,.5);
-    for (const [line,link,edge] of [[201,'Nearby',.93],[200,'Outside the hunk',.07]]) {
+    await map.getByText('Nearby').click();
+    await sample.locator('[data-line="201"][data-linked]').waitFor();
+    await map.getByText('Outside the hunk').click();
+    await expectPosition(200,.5);
+    // Keep both adjacent lines outside the band so neither departure creates a breadcrumb.
+    for (const [line,link,edge] of [[201,'Nearby',.96],[200,'Outside the hunk',.04]]) {
       await row(line).evaluate((row,edge)=>{
         const pane = document.getElementById('code');
         const rect = row.getBoundingClientRect();
@@ -244,8 +259,14 @@ async function check() {
     assert.ok(!await minimapChanges.evaluate(observer=>observer.changed));
     await minimapChanges.evaluate(observer=>observer.disconnect());
     const sourceLink = map.locator('[data-file="context.txt"][data-line="2"]');
+    await page.locator('#code').evaluate(pane=>pane.scrollTop-=125);
+    const beforeSource = await scroll();
     await map.getByText('Verify receipt').click();
     await page.locator('#detail [data-line="506"][data-linked]').waitFor();
+    await map.getByText('Outside the hunk').click();
+    await sample.locator('[data-line="200"][data-linked]').waitFor();
+    await expectScroll(beforeSource);
+    await map.getByText('Verify receipt').click();
     await page.locator('#fn-sticky').getByText('void verify_receipts() {',{exact:true}).waitFor();
     await page.locator('#detail').evaluate(pane=>pane.scrollTop=0);
     await page.locator('#fn-sticky').waitFor({state:'hidden'});

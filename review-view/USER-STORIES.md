@@ -48,6 +48,9 @@ outside the viewport or in its outer 10% lands 10% from the nearest edge.
 Within the middle 80%, the line highlights without scrolling.
 Clicking an already highlighted visible line’s link centres it.
 More distant jumps and file switches centre the line where possible.
+If I jump away while the previous link is still in the middle 80%, clicking
+back restores my scroll position instead. The viewer remembers up to 16
+locations across diffs and source files until I refresh.
 I see one file at a time, with all
 unchanged context visible. Long lines wrap to fit the pane without changing
 line numbers. In both diffs and read-only source, when I scroll past a function’s
