@@ -3,7 +3,9 @@ function fileRow(file,open) {
   row.className = 'row';
   const button = document.createElement('button');
   button.title = file;
-  button.textContent = file.split('/').pop();
+  const name = document.createElement('span');
+  name.textContent = file.split('/').pop();
+  button.append(name);
   button.onclick = () => open(file);
   row.append(button);
   return row;
@@ -18,7 +20,10 @@ export function browse(parent,entries,load,open,path='') {
     }
     const node = document.createElement('details');
     const summary = document.createElement('summary');
-    summary.textContent = name;
+    const label = document.createElement('span');
+    label.textContent = name;
+    summary.append(label);
+    summary.title = file;
     node.append(summary);
     node.ontoggle = async () => {
       if (!node.open) return;
@@ -26,7 +31,7 @@ export function browse(parent,entries,load,open,path='') {
       try {
         browse(node,await load(file),load,open,file);
       } catch (error) {
-        summary.textContent = `${name}: ${error.message}`;
+        label.textContent = summary.title = `${name}: ${error.message}`;
       }
     };
     parent.append(node);
@@ -74,6 +79,7 @@ export function listFiles(list,state,open,checkbox,diffs,mark) {
           const name = document.createElement('span');
           name.textContent = dir+'/';
           summary.append(name);
+          summary.title = key;
           folder.dataset.path = label+'/'+key;
           folder.open = !folded.has(folder.dataset.path);
           folder.append(summary);

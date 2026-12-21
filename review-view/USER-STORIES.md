@@ -41,7 +41,8 @@ filename tab wherever I put it.
 
 ### Find a file
 
-In **Files**, I expand folders and click any tracked text file to read its
+In **Files** and **Tracker**, chevrons expand folders and vertical guides
+show which files belong together. In **Files**, I click any tracked text file to read its
 working-tree source, even if there are no changes. Browsing never marks a file
 reviewed. In **Tracker**, I click a changed file to jump to its diff.
 In **Diagrams**, a step takes me to
@@ -130,8 +131,8 @@ the whole file. It moves below the divider to **Reviewed**, with its folder
 path intact. Unchecking it reopens the whole file. I can still read the same
 diff and pick the next file myself.
 
-Tracker rows show the full diff's additions and deletions before the right-hand
-checkbox. A folder ending in `/` totals the files shown under it. Its checkbox
+Tracker rows show additions and deletions directly after the name, with the
+checkbox at the far right. A folder ending in `/` totals the files shown under it. Its checkbox
 reviews or reopens those files together, even when collapsed.
 
 ### Find out what I’ve reviewed
