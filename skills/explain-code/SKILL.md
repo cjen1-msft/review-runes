@@ -1,11 +1,13 @@
 ---
-name: review-diff
-description: Walk a diff in Review Runes.
+name: explain-code
+description: Use when asked to explain how code works or what changed in a diff. Create a guided walkthrough.
 ---
 
-1. **Draft immediately.** Invoke `/review-diff-view` with the requested base.
-   Skim `git diff --merge-base <base>` and draft clickable diagrams for the most
-   useful questions. Link to saved working-tree statements. Aim for a usable link
+1. **Draft immediately.** Trace the reader's question from trigger to result.
+   Include the hook or condition that enables the result. For a change, skim
+   `git diff --merge-base <base>` and contrast old and new behaviour.
+   Use `/explain-code-view` for the viewer and diagram format.
+   Link short labels to saved working-tree statements. Aim for a usable link
    in under a minute; start with one diagram rather than delay for coverage.
 2. **Share before reviewing.** As soon as the first diagram is live, send
    the URL, diagram title and suggested first click in a progress message.

@@ -10,10 +10,10 @@ review. Use the browser view or either VS Code extension independently.
 
 ## Browser
 
-For Copilot, link [review-diff](skills/review-diff/) and
-[review-diff-view](skills/review-diff-view/) into `~/.copilot/skills/`
-without moving them out of this checkout. `/review-diff origin/main` opens
-a review and writes local walkthroughs; `/review-diff-view origin/main`
+For Copilot, link [explain-code](skills/explain-code/) and
+[explain-code-view](skills/explain-code-view/) into `~/.copilot/skills/`
+without moving them out of this checkout. `/explain-code origin/main` creates
+a guided walkthrough; `/explain-code-view origin/main`
 just opens the page. Both use Bash, tmux, curl, flock, Node.js 22+ and Git.
 The first launch installs dependencies into the user state directory.
 
