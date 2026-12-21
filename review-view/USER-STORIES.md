@@ -41,8 +41,8 @@ filename tab wherever I put it.
 
 ### Find a file
 
-In **Files** and **Tracker**, chevrons expand folders and vertical guides
-show which files belong together. In **Files**, I click any tracked text file to read its
+In **Files** and **Tracker**, branches connect siblings and end at the last
+child of each folder. In **Files**, I click any tracked text file to read its
 working-tree source, even if there are no changes. Browsing never marks a file
 reviewed. In **Tracker**, I click a changed file to jump to its diff.
 In **Diagrams**, a step takes me to

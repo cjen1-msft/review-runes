@@ -37,43 +37,28 @@ button:disabled, select:disabled { cursor:default; opacity:.55 }
 main { min-width:0; min-height:0; overflow:hidden }
 .pane-title { display:block; padding:0 10px; max-width:260px; line-height:var(--dv-tabs-and-actions-container-height,35px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:grab; color:var(--ink) }
 iframe, .tree, section { width:100%; height:100%; min-height:0; border:0; background:var(--base); color:var(--ink) }
-.tree { overflow:auto; padding:4px 0 8px; --indent:16px }
-#paths h2 { font-size:11px; text-transform:uppercase; letter-spacing:.04em; margin:0; padding:5px 10px; color:var(--muted) }
-#paths h2:not(:first-child) { border-top:1px solid var(--line); margin-top:6px }
-.tree details { margin-left:var(--indent); position:relative }
-.tree details[open]::before {
-  content:''; position:absolute; top:23px; bottom:0; left:-1px; width:1px;
-  background:var(--line); pointer-events:none;
-}
-.tree details:has(> summary:hover)::before { background:var(--muted) }
-.tree :is(summary,.row,button) { display:flex; align-items:center; height:23px; min-width:0; cursor:pointer }
-.tree summary { margin-left:calc(-1 * var(--indent)) }
+.tree { overflow:auto; padding:4px 8px 8px; --branch:color-mix(in srgb,var(--muted) 65%,var(--base)) }
+#paths h2 { font-size:12px; margin:12px 0 6px; padding:4px 8px; color:var(--muted) }
+#paths h2:not(:first-child) { border-top:1px solid var(--line); padding-top:12px }
+.tree :is(summary,.row) { display:flex; align-items:center; height:26px; font:12px/1.4 var(--mono) }
+.tree summary { cursor:pointer }
 .tree summary::-webkit-details-marker { display:none }
-.tree summary::before {
-  content:''; width:6px; height:6px; margin:0 11px 0 12px; flex:none;
-  border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg);
+.tree summary::before { content:'▸'; color:var(--muted); width:14px; text-align:center; flex:none }
+.tree details[open] > summary::before { content:'▾' }
+.tree details > :is(details,.row) { position:relative; margin-left:22px }
+/* Continue the trunk past expanded siblings, stopping at the last child's elbow. */
+.tree details > :is(details,.row)::before {
+  content:''; position:absolute; left:-15px; top:0; height:13px; width:11px;
+  border-left:1px solid var(--branch); border-bottom:1px solid var(--branch); pointer-events:none;
 }
-.tree details[open] > summary::before { transform:rotate(45deg) translateY(-2px) }
-.tree .row button { flex:auto; padding:0 0 0 30px; border:0; border-radius:0; font:inherit; background:transparent; color:inherit }
-.tree :is(button,summary) > span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.tree :is(summary,.row):hover { background:color-mix(in srgb,var(--ink) 7%,transparent) }
-.tree .row:has([aria-current]) { background:var(--highlight); color:var(--accent) }
-.tree :is(button,summary):focus-visible { outline:1px solid var(--accent); outline-offset:-1px }
-.tree summary > span:first-child::before, .tree button::before {
-  content:''; display:inline-block; flex:none; width:16px; height:16px; margin-right:5px; vertical-align:-3px;
-  background:var(--muted);
-  mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' d='M3.5 1.5h5l4 4v9h-9zM8.5 1.5v4h4M5.5 8h5m-5 2.5h4'/%3E%3C/svg%3E");
+.tree details > :is(details,.row):not(:last-child)::after {
+  content:''; position:absolute; left:-15px; top:14px; bottom:0; border-left:1px solid var(--branch); pointer-events:none;
 }
-.tree summary > span:first-child::before {
-  background:light-dark(#ab741c,#dcb56d);
-  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3h5l2 2h7v8H1z'/%3E%3C/svg%3E");
-}
-.tree button:is([title$=".js"],[title$=".mjs"],[title$=".json"])::before { background:light-dark(#987000,#e4c858) }
-.tree button:is([title$=".md"],[title$=".ts"],[title$=".cpp"],[title$=".h"])::before { background:light-dark(#2375b1,#73bafa) }
-.tree button:is([title$=".css"],[title$=".html"])::before { background:light-dark(#874cb8,#c499ec) }
+.tree button { min-width:0; flex:1; text-align:left; border:none; padding:4px 0; font:inherit }
+.tree button:not(:hover,[aria-current]) { background:transparent }
+.tree button, .tree summary > span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #paths button { flex:0 1 auto }
-#paths .stats { flex:none; margin:0 auto 0 6px; font:11px/1.4 var(--mono); color:var(--muted) }
-#paths .check { width:14px; height:14px; margin-right:9px }
+#paths .stats { flex:none; margin:0 auto 0 6px; color:var(--muted) }
 /* Pierre's --diffs-added/deleted tokens are scoped to the editor shadow root. */
 #paths .stats span:first-child { color:light-dark(#0dbe4e,#5ecc71) }
 #paths .stats span:last-child { color:light-dark(#ff2e3f,#ff6762) }
