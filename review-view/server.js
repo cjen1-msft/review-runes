@@ -38,8 +38,13 @@ function mark(r, params) {
   const file = params.get('file');
   const mode = params.get('mode');
   const rev = mode === 'remaining' ? r.head : mode === 'reviewed' ? r.base : null;
-  if (!rev || !r.files(rev).includes(file)) throw Error('No change in this view.');
   const scope = params.get('scope');
+  if (scope === 'folder' && rev && file) {
+    const remaining = new Set(r.files(r.head));
+    const group = mode === 'remaining' ? [...remaining] : r.files(r.base).filter(path=>!remaining.has(path));
+    return r.setFiles(group.filter(path=>path.startsWith(file+'/')),rev);
+  }
+  if (!rev || !r.files(rev).includes(file)) throw Error('No change in this view.');
   if (scope === 'file') return r.set(file,rev);
   if (scope === 'selection') {
     const ranges = JSON.parse(params.get('ranges'));

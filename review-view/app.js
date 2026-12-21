@@ -141,7 +141,7 @@ function setPath(file) {
 function updateList() {
   const left = state.remaining.length;
   el('count').textContent = `${left} file${left === 1 ? '' : 's'} left`;
-  listFiles(el('paths'),state,file=>show(file),checkbox);
+  listFiles(el('paths'),state,file=>show(file),checkbox,files,mark);
   setPath(path);
   for (const input of el('editor').querySelectorAll('.check')) syncCheck(input);
 }
@@ -618,7 +618,12 @@ async function mark(file,action) {
   try {
     state = await request(`review?${new URLSearchParams({file,...action})}`,
       {method:'PUT',headers:{'If-Match':state.etag}});
-    progress(file,state.progress);
+    if (action.scope === 'folder') {
+      for (const path of files.keys()) {
+        if (path.startsWith(file+'/') && !(state.remaining.includes(path) && state.reviewed.includes(path)))
+          progress(path,null);
+      }
+    } else progress(file,state.progress);
     updateList();
     current().clearSelectedLines();
   } catch (error) {

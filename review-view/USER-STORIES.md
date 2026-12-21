@@ -130,6 +130,10 @@ the whole file. It moves below the divider to **Reviewed**, with its folder
 path intact. Unchecking it reopens the whole file. I can still read the same
 diff and pick the next file myself.
 
+Tracker rows show the full diff's additions and deletions before the right-hand
+checkbox. A folder ending in `/` totals the files shown under it. Its checkbox
+reviews or reopens those files together, even when collapsed.
+
 ### Find out what I’ve reviewed
 
 I’m returning to a review. In **Tracker**, a dash means partly reviewed;

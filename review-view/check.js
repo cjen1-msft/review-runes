@@ -552,6 +552,25 @@ async function check() {
     await clean.locator('#files').click();
     await clean.locator('#browser button[title="context.txt"]').click();
     await clean.locator('#detail [data-line="2"]').filter({hasText:'source context'}).waitFor();
+    write('docs/read me.txt','one\ntwo\n');
+    write('docs/extra.txt','extra\n');
+    git('add','docs/extra.txt');
+    await clean.reload();
+    await clean.click('#tracker');
+    const folder = clean.locator('#paths summary');
+    await folder.waitFor();
+    assert.equal(await folder.textContent(),'docs/+3/-1');
+    const child = clean.locator('#paths .row').filter({hasText:'read me.txt'});
+    assert.equal(await child.textContent(),'read me.txt+2/-1');
+    assert.equal(await child.locator('.stats + input:last-child').count(),1);
+    const folderCheck = folder.locator('input');
+    assert.equal((await folderCheck.boundingBox()).x,(await child.locator('input').boundingBox()).x);
+    await folderCheck.click();
+    await clean.locator('[data-path="Reviewed/docs"] summary input:checked').waitFor();
+    assert.equal(await clean.locator('#paths .row input:checked').count(),2);
+    await folderCheck.click();
+    await clean.locator('[data-path="Unreviewed/docs"] summary').waitFor();
+    assert.equal(await clean.locator('#paths .row input:checked').count(),0);
   } finally {
     await browser?.close();
     server?.close();

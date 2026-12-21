@@ -146,16 +146,20 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
     const entry = git(['ls-tree',rev,'--',file]);
     return entry ? git(['show',`${rev}:${file}`]) : '';
   }
+  function setFiles(paths,rev) {
+    if (!paths.length || paths.some(file=>!allowed.has(file)) || (rev !== head && rev !== base))
+      throw Error('Outside this review.');
+    save(editTree(checkpoint || base,indexed=>indexed(
+      ['restore','--staged',`--source=${rev}`,'--pathspec-from-file=-','--pathspec-file-nul'],
+      paths.join('\0')+'\0')));
+  }
   function set(file, rev, value) {
     if (!allowed.has(file) || (rev !== head && rev !== base)) throw Error('Outside this review.');
+    if (value === undefined || value === text(file,rev)) return setFiles([file],rev);
     const tree = editTree(checkpoint || base,indexed => {
-      if (value === undefined || value === text(file,rev)) {
-        indexed(['restore','--staged',`--source=${rev}`,'--',file]);
-      } else {
-        const oid = git(['hash-object','-w','--stdin'],value).trim();
-        const entry = indexed(['ls-files','--stage','--',file]) || git(['ls-tree',rev,'--',file]);
-        indexed(['update-index','--add','--cacheinfo',entry.split(' ')[0],oid,file]);
-      }
+      const oid = git(['hash-object','-w','--stdin'],value).trim();
+      const entry = indexed(['ls-files','--stage','--',file]) || git(['ls-tree',rev,'--',file]);
+      indexed(['update-index','--add','--cacheinfo',entry.split(' ')[0],oid,file]);
     });
     save(tree);
   }
@@ -204,6 +208,6 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
     if (result === original) throw Error('Place the cursor on a change or immediately below a deletion.');
     set(file,rev,result);
   }
-  return {files, text, source, directory, patch, fullPatch, changes, set, stageRange, stageRanges, base, head, tip, allowed, ref, id,
+  return {files, text, source, directory, patch, fullPatch, changes, set, setFiles, stageRange, stageRanges, base, head, tip, allowed, ref, id,
     get version() {return checkpoint || base;}};
 };

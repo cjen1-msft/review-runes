@@ -46,6 +46,15 @@ iframe, .tree, section { width:100%; height:100%; min-height:0; border:0; backgr
 .tree .row { display:flex; align-items:center }
 .tree button { min-width:0; flex:1; text-align:left; border:none; padding:5px 6px; font:12px/1.4 var(--mono); overflow-wrap:anywhere }
 .tree button:not(:hover,[aria-current]) { background:transparent }
+#paths summary { display:flex; align-items:center; padding:5px 0; font:12px/1.4 var(--mono) }
+#paths summary::before { content:'▸'; color:var(--muted); width:12px; flex:none }
+#paths details[open] > summary::before { content:'▾' }
+#paths summary > span:first-child { flex:1; min-width:0 }
+#paths button, #paths summary > span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#paths .stats { flex:none; margin-left:6px; font:12px/1.4 var(--mono); color:var(--muted) }
+/* Pierre's --diffs-added/deleted tokens are scoped to the editor shadow root. */
+#paths .stats span:first-child { color:light-dark(#0dbe4e,#5ecc71) }
+#paths .stats span:last-child { color:light-dark(#ff2e3f,#ff6762) }
 .check { width:16px; height:16px; flex:none; margin:0 6px; cursor:pointer; accent-color:var(--accent) }
 .gutter { background:#166534; color:white; font:bold 15px/19px system-ui; width:20px; height:20px; border:0; border-radius:4px; padding:0 }
 .gutter.reopen { background:#275d96 }
