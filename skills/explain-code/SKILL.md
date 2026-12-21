@@ -20,7 +20,7 @@ Read the matching guide relative to this skill before drafting.
    Send the URL, diagram title and first click as soon as it's live.
    Tell the reader they can start now. Continue without waiting for a reply.
 3. **Improve in place.** Invoke `/user-story-review` on the rendered diagram.
-   Reapply the selected guide's check after each revision. Check the arrows
-   as well as the code links. If the sidebar is cramped, shorten labels or
-   split the view rather than changing what the arrows mean. Edit the same
-   DOT file to hot-reload at the shared URL. Leave review marks untouched.
+   Ask a reader to answer the original question from the diagram alone.
+   Compare their account with the code, then verify the links. Use position
+   for reading order and visible arrows for the relationship in the table.
+   Edit the same DOT file to hot-reload. Leave review marks untouched.

@@ -23,4 +23,7 @@ digraph {
 Clicks open the diff at a repo-relative file and one-based working-tree line.
 Add `open="source"` for unchanged files.
 
+For a narrow sidebar, `a -> b [style=invis]` places `b` below `a`
+without drawing a transition. A dashed arrow is still visible.
+
 For a guided explanation, use `/explain-code`.
