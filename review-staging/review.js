@@ -136,6 +136,11 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
     }));
   }
   const source = file => git(['cat-file','blob',`${head}:${file}`]);
+  function directory(folder) {
+    const entries = git(['ls-tree','-z','--format=%(objecttype) %(path)',`${head}:${folder}`]);
+    return entries.split('\0').filter(row=>row.startsWith('tree ') || row.startsWith('blob '))
+      .map(row=>({name:row.slice(5),folder:row.startsWith('tree ')}));
+  }
   function text(file, rev = checkpoint || base) {
     if (!allowed.has(file)) throw Error('File is outside this review.');
     const entry = git(['ls-tree',rev,'--',file]);
@@ -199,6 +204,6 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
     if (result === original) throw Error('Place the cursor on a change or immediately below a deletion.');
     set(file,rev,result);
   }
-  return {files, text, source, patch, fullPatch, changes, set, stageRange, stageRanges, base, head, tip, allowed, ref, id,
+  return {files, text, source, directory, patch, fullPatch, changes, set, stageRange, stageRanges, base, head, tip, allowed, ref, id,
     get version() {return checkpoint || base;}};
 };

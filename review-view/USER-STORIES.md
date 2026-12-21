@@ -32,17 +32,19 @@ from the target repository root. No Git configuration changes are needed.
 
 ### Arrange my workspace
 
-**Diagrams** and **Files** share the left pane, with **Diagrams** selected
+**Diagrams**, **Tracker** and **Files** share the left pane, with **Diagrams** selected
 even when empty. The diff opens on the right.
-I can drag **Diagrams**, **Files** or the current filename onto another
+I can drag any sidebar tab or the current filename onto another
 tab strip to group them, or to a pane edge to split horizontally or
 vertically. I drag the divider to resize. Opening a file reuses the
 filename tab wherever I put it.
 
 ### Find a file
 
-I know a path or a step in the explanation. In **Files**, I expand a folder and
-click a filename to jump to its changes. In **Diagrams**, a step takes me to
+In **Files**, I expand folders and click any tracked text file to read its
+working-tree source, even if there are no changes. Browsing never marks a file
+reviewed. In **Tracker**, I click a changed file to jump to its diff.
+In **Diagrams**, a step takes me to
 the linked line or read-only source. Within a file, a target up to two screens
 outside the viewport or in its outer 10% lands 10% from the nearest edge.
 Within the middle 80%, the line highlights without scrolling.
@@ -130,7 +132,7 @@ diff and pick the next file myself.
 
 ### Find out what I’ve reviewed
 
-I’m returning to a review. In **Files**, a dash means partly reviewed;
+I’m returning to a review. In **Tracker**, a dash means partly reviewed;
 completed files are under **Reviewed**. I click a filename, not its checkbox.
 In the diff, I can tell which additions and deletions I’ve reviewed
 from the checks beside their line numbers, without hovering or changing

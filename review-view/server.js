@@ -157,10 +157,12 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
         return send(200,snapshot(r));
       }
       if (req.headers['if-match'] !== tag(r)) return send(412,{error:'Review changed. Refresh before continuing.'});
+      if (req.method === 'GET' && route === 'files')
+        return send(200,r.directory(searchParams.get('folder') ?? ''));
       if (req.method === 'GET' && route === 'diff') {
         const state = snapshot(r);
         const partial = state.reviewed.filter(file => state.remaining.includes(file));
-        return send(200,{patch:r.fullPatch(),files:[...r.allowed],
+        return send(200,{patch:r.fullPatch(),files:[...r.allowed],root:r.directory(''),
           progress:partial.map(file => [file,progress(r,state,file)])});
       }
       if (req.method === 'GET' && route === 'file') return send(200,await documentFor(r,searchParams));

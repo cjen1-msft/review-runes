@@ -3,7 +3,7 @@ import {blocks,project,actionFor,selectionFor} from './changes.mjs';
 import {createMountedCache,estimateEntryBytes} from './cache.mjs';
 import {findEnclosingFunction} from './functions.mjs';
 import {createBreadcrumbs,jumpPosition} from './navigation.mjs';
-import {listFiles} from './tree.js';
+import {browse,listFiles} from './tree.js';
 import {minimap} from './minimap.js';
 import {createDockview,themeGithubDark,themeGithubLight} from 'dockview';
 
@@ -35,7 +35,7 @@ async function request(route,options) {
 const read = (route,signal) => request(route,{signal,headers:{'If-Match':state.etag}});
 const context = (file,view,signal) => read(`file?${new URLSearchParams({file,mode:view})}&context`,signal);
 
-const panes = {diagrams:map,files:el('paths'),diff:document.querySelector('section')};
+const panes = {diagrams:map,tracker:el('paths'),files:el('browser'),diff:document.querySelector('section')};
 const dark = matchMedia('(prefers-color-scheme:dark)');
 const theme = () => dark.matches ? themeGithubDark : themeGithubLight;
 const dock = createDockview(document.querySelector('main'),{
@@ -57,6 +57,8 @@ dark.onchange = ()=>dock.updateOptions({theme:theme()});
 const diffPanel = dock.addPanel({id:'diff',component:'diff',title:'Diff'});
 const diagrams = dock.addPanel({id:'diagrams',component:'diagrams',title:'Diagrams',
   position:{referencePanel:diffPanel,direction:'left'},initialWidth:Math.min(296,Math.floor(innerWidth/2))});
+dock.addPanel({id:'tracker',component:'tracker',title:'Tracker',
+  position:{referencePanel:diagrams,direction:'within'},inactive:true});
 dock.addPanel({id:'files',component:'files',title:'Files',
   position:{referencePanel:diagrams,direction:'within'},inactive:true});
 let path = '';
@@ -130,7 +132,7 @@ function checkbox(file) {
 function setPath(file) {
   path = file;
   diffPanel.api.setTitle(file ? file.split('/').pop() : 'Diff');
-  for (const button of el('paths').querySelectorAll('button')) {
+  for (const button of document.querySelectorAll('.tree button')) {
     if (button.title === file) button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   }
@@ -603,7 +605,7 @@ for (const scope of ['lines','change']) el(scope).onclick = () => {
 
 function lock(locked) {
   busy = locked;
-  el('refresh').disabled = el('paths').inert = map.inert = el('code-host').inert = el('detail').inert = locked;
+  el('refresh').disabled = el('browser').inert = el('paths').inert = map.inert = el('code-host').inert = el('detail').inert = locked;
   updateActions();
 }
 
@@ -633,6 +635,7 @@ async function mark(file,action) {
 
 async function refresh(message) {
   if (busy) return;
+  const source = current() === detail && path;
   pending?.abort();
   lock(true);
   notice('Refreshing...');
@@ -653,6 +656,9 @@ async function refresh(message) {
       files.set(item.id,{item,blocks:item.fileDiff ? blocks(item.fileDiff) : []});
       progress(item.id,partial.get(item.id));
     }
+    el('browser').replaceChildren();
+    browse(el('browser'),data.root,folder=>read(`files?${new URLSearchParams({folder})}`),
+      file=>show(file,'source'));
     updateList();
     clearMountedPanes();
     detail.setItems([]);
@@ -662,6 +668,7 @@ async function refresh(message) {
   } finally {
     lock(false);
   }
+  if (source) return show(source,'source');
   const file = files.has(path) ? path : files.keys().next().value;
   if (!file) return notice('No changes between the merge base and working tree.');
   await show(file);

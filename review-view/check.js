@@ -59,6 +59,8 @@ async function check() {
     write('split.txt',original.join(''));
     write('subsystem.h',cppBase.join('\n')+'\n');
     write('context.txt','untouched\nsource context\n');
+    fs.mkdirSync(path.join(cwd,'docs'));
+    write('docs/read me.txt','unchanged nested source\n');
     write('quote.cpp','void verify_receipts() {\n'+'  check();\n'.repeat(504)+'  verify();\n}\n');
     git('add','.');
     git('commit','-m','base');
@@ -133,7 +135,16 @@ async function check() {
     const right = await page.locator('section').boundingBox();
     assert.ok(left.x + left.width <= right.x);
     await page.locator('#files').click();
+    await page.locator('#browser summary').filter({hasText:'docs'}).click();
+    await page.locator('#browser button[title="docs/read me.txt"]').click();
+    await page.locator('#detail [data-line="1"]').filter({hasText:'unchanged nested source'}).waitFor();
+    await page.locator('#browser button[title="sample.txt"]').click();
+    await page.locator('#detail [data-line="2"]').filter({hasText:added[0].trim()}).waitFor();
+    assert.equal(await page.locator('#browser .check, #detail .gutter').count(),0);
+    assert.equal(git('for-each-ref','refs/review-runes/'),'');
+    await page.locator('#tracker').click();
     await page.locator('#paths').waitFor();
+    await page.locator('#paths button[title="sample.txt"]').click();
     assert.ok(await page.locator('iframe').isHidden());
     assert.ok(await row(2).isVisible());
     await page.unroute('**/diagrams');
@@ -142,12 +153,14 @@ async function check() {
     await row(2).waitFor();
     assert.equal(await page.locator('#diff').textContent(),file);
     assert.ok(await page.locator('footer').isHidden());
-    const filesTab = page.locator('#files');
-    await filesTab.dragTo(page.locator('section'),{targetPosition:{x:20,y:240}});
+    const trackerTab = page.locator('#tracker');
+    await trackerTab.dragTo(page.locator('section'),{targetPosition:{x:20,y:240}});
     await page.locator('#paths').waitFor();
-    assert.ok(await page.locator('iframe').isVisible());
+    await page.locator('#diagrams').click();
+    await page.locator('iframe').waitFor();
+    await page.locator('#paths').waitFor();
     assert.ok(await row(2).isVisible());
-    await filesTab.dragTo(page.locator('#diagrams'));
+    await trackerTab.dragTo(page.locator('#diagrams'));
     await page.locator('#diagrams').click();
     await page.locator('#paths').waitFor({state:'hidden'});
     assert.equal(await row(2).textContent(),added[0].trim());
@@ -368,7 +381,7 @@ async function check() {
     await deleted.click({position:{x:30,y:8}});
     await save(page.locator('#lines'));
     assert.equal(openReview().text('split.txt'),original.join(''));
-    await page.locator('#files').click();
+    await page.locator('#tracker').click();
     const open = name => page.locator(`#paths button[title="${name}"]`).click();
     await open(file);
     const delayed = Promise.withResolvers();
@@ -376,7 +389,7 @@ async function check() {
     await page.locator('#diagrams').click();
     await sourceLink.click();
     const route = await delayed.promise;
-    await page.locator('#files').click();
+    await page.locator('#tracker').click();
     await open('sub/z.bin');
     await route.continue();
     assert.ok(await page.locator('#detail').isHidden());
@@ -530,6 +543,15 @@ async function check() {
       {method:'PUT',headers:{'If-Match':response.headers.get('etag')}});
     assert.equal(staleWrite.status,412);
     assert.notEqual(marks(),head+'another edit\n');
+    server.close();
+    git('commit','-am','save local edits');
+    server = await start(cwd,'HEAD');
+    const clean = await browser.newPage();
+    await clean.goto(server.url);
+    await clean.locator('#status').filter({hasText:'No changes'}).waitFor();
+    await clean.locator('#files').click();
+    await clean.locator('#browser button[title="context.txt"]').click();
+    await clean.locator('#detail [data-line="2"]').filter({hasText:'source context'}).waitFor();
   } finally {
     await browser?.close();
     server?.close();
