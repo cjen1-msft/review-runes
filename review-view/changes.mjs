@@ -229,6 +229,15 @@ export function checkpointText(full,rows,base,head,mode) {
   if (text.slice(0,-1).every(line=>line.endsWith('\n'))) return text.join('');
 }
 
+// Whether these rows describe the saved text. Only context may carry either
+// side's indentation; retained and accepted rows must match exactly.
+export function reproduces(full,rows,base,head,saved) {
+  const [text,...sides] = [saved,...['remaining','reviewed'].map(mode=>
+    checkpointText(full,rows,base,head,mode))].map(value=>value?.split(/(?<=\n)/));
+  return sides.every(side=>side?.length === text.length) &&
+    text.every((line,i)=>sides.some(side=>side[i] === line));
+}
+
 // In unified order, each change has deletion rows followed by addition rows.
 // A continuous selection covers at most one interval per side of the checkpoint.
 export function selectionFor(parts,{start,end,side,endSide=side}) {

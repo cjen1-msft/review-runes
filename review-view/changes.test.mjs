@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {checkpointText,editsFor,partsFor,patchBlocks,project,reconcile,rowsFor,selectionFor} from './changes.mjs';
+import {checkpointText,editsFor,partsFor,patchBlocks,project,reconcile,reproduces,rowsFor,selectionFor} from './changes.mjs';
 
 const edit = (oldIndex,newIndex,deletions,additions)=>({oldIndex,newIndex,deletions,additions});
 const full = [edit(0,0,1,1),edit(2,2,1,2),edit(4,5,1,1)];
@@ -90,4 +90,13 @@ test('completing or reopening every row restores the exact file, including inden
   assert.equal(checkpointText(full,reopened,base,head,'reviewed'),base);
   const joined = [{deletions:[false],additions:[true]}];
   assert.equal(checkpointText(full,joined,'  stay\nold',head,'remaining'),undefined);
+});
+
+test('saved rows may differ in indentation only on context',()=>{
+  const full = [edit(1,1,1,1)];
+  const rows = [{deletions:[false],additions:[false]}];
+  const matches = saved=>reproduces(full,rows,'  c\n  old\n','    c\n    new\n',saved);
+  assert.ok(matches('  c\n  old\n'));
+  assert.ok(matches('    c\n  old\n'));
+  assert.ok(!matches('  c\n    old\n'));
 });

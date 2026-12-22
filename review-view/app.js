@@ -13,7 +13,7 @@ engine.selectedIndex = -1;
 const map = document.querySelector('iframe');
 const parse = patch => parsePatchFiles(patch,{disableLineMatching:true,throwOnError:true}).flatMap(p=>p.files);
 const files = new Map();
-let state, etag, maps, pending, anchor, busy = false;
+let state, etag, maps, pending, anchor, failure, busy = false;
 const breadcrumbs = createBreadcrumbs();
 let activePane = el('code');
 let branch;
@@ -27,7 +27,7 @@ function notice(text = '',error = false) {
 
 async function request(route,options={}) {
   const headers = new Headers(options.headers);
-  if (engine.value) headers.set('X-Diff-Engine',engine.value);
+  if (engine.value && !headers.has('X-Diff-Engine')) headers.set('X-Diff-Engine',engine.value);
   const response = await fetch(route,{...options,headers});
   if (response.status === 304) return;
   const value = await response.json();
@@ -36,6 +36,8 @@ async function request(route,options={}) {
   return value;
 }
 
+// The selector may already name the next engine; the ETag belongs to the loaded one.
+const loaded = () => ({'If-Match':etag,'X-Diff-Engine':state.engine});
 // Saves change the ETag, so saves and reads that depend on it take turns.
 let tail = Promise.resolve();
 function serial(task) {
@@ -43,7 +45,7 @@ function serial(task) {
   tail = result.catch(()=>{});
   return result;
 }
-const read = (route,signal) => serial(()=>request(route,{signal,headers:{'If-Match':etag}}));
+const read = (route,signal) => serial(()=>request(route,{signal,headers:loaded()}));
 const context = (file,view,signal) => read(`file?${new URLSearchParams({file,mode:view})}&context`,signal);
 
 const panes = {diagrams:map,tracker:el('paths'),files:el('browser'),diff:document.querySelector('section')};
@@ -172,6 +174,7 @@ function updateList() {
 
 function progress(file,partial) {
   const entry = files.get(file);
+  entry.partial = partial ?? null;
   entry.parts = partsFor(entry.blocks,partial,!state.remaining.includes(file));
 }
 
@@ -640,7 +643,7 @@ function paintMarks() {
   updateList();
   repaint();
   const mounted = mountedPanes.get(path);
-  if (mounted?.pane === activePane) mounted.parts = files.get(path).parts;
+  if (mounted?.code === current()) mounted.parts = files.get(path).parts;
 }
 
 // Apply a mark locally exactly as the server will. Returns the partial marks.
@@ -669,7 +672,7 @@ const saves = [];
 function mark(file,action) {
   if (busy) return;
   notice();
-  const before = {state,parts:new Map(Array.from(files,([path,{parts}])=>[path,parts]))};
+  const before = {state,marks:new Map(Array.from(files,([path,{parts,partial}])=>[path,{parts,partial}]))};
   const partial = applyMark(file,action);
   const save = {file,action,before,expected:marksOf(state,partial)};
   saves.push(save);
@@ -687,12 +690,15 @@ async function persist(save) {
   let problem;
   try {
     const saved = await request(`review?${new URLSearchParams({file,...action})}`,
-      {method:'PUT',headers:{'If-Match':etag}});
-    etag = saved.etag;
-    if (marksOf(saved,saved.progress) === save.expected) return void saves.shift();
+      {method:'PUT',headers:loaded(),body:JSON.stringify(save.before.marks.get(file)?.partial)});
+    if (marksOf(saved,saved.progress) === save.expected) {
+      etag = saved.etag;
+      return void saves.shift();
+    }
     // Git saw it differently, such as retained and accepted rows with equal text.
     if (saves.length === 1 && action.scope !== 'folder') {
       saves.shift();
+      etag = saved.etag;
       state = saved;
       progress(file,saved.progress);
       return paintMarks();
@@ -703,14 +709,20 @@ async function persist(save) {
       : `${error.message} Reloaded the saved state without retrying.`;
   }
   // Later marks build on this one. Withdraw them all, even if the reload fails.
+  // The old ETag stays with the old marks, so nothing can save until it succeeds.
   saves.length = 0;
   state = save.before.state;
-  for (const [path,parts] of save.before.parts) files.get(path).parts = parts;
+  for (const [path,marks] of save.before.marks) Object.assign(files.get(path),marks);
   paintMarks();
-  refresh(problem);
+  // A refresh may already be waiting for this save. It reports the failure.
+  failure = problem;
+  refresh();
 }
+window.addEventListener('beforeunload',event=>{
+  if (saves.length) event.preventDefault();
+});
 
-async function refresh(message) {
+async function refresh() {
   if (busy) return;
   const source = current() === detail && path;
   const linked = anchor;
@@ -750,7 +762,13 @@ async function refresh(message) {
   } finally {
     lock(false);
   }
-  if (source) return show(source,'source',linked?.line);
+  const message = failure;
+  failure = undefined;
+  if (source) {
+    await show(source,'source',linked?.line);
+    if (message) notice(message);
+    return;
+  }
   const file = files.has(path) ? path : files.keys().next().value;
   if (!file) return notice('No changes between the merge base and working tree.');
   if (linked?.file === file) await show(file,'full',linked.line,linked.side);

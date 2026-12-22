@@ -5,7 +5,7 @@ const path = require('node:path');
 const {build} = require('esbuild');
 const {review} = require('../review-staging/review');
 const {extractFunctions} = require('./functions');
-const {project,reconcile,patchBlocks,partsFor,rowsFor,editsFor,checkpointText} = require('./changes.mjs');
+const {project,reconcile,patchBlocks,partsFor,rowsFor,editsFor,checkpointText,reproduces} = require('./changes.mjs');
 
 function diagrams(cwd) {
   const dir = path.join(cwd,'.vscode','semantic-views');
@@ -61,23 +61,24 @@ function progress(r,state,file) {
   return entry.partial;
 }
 
-function select(r,file,mode,ranges) {
+function select(r,file,mode,ranges,shown) {
   const rev = mode === 'remaining' ? r.head : r.base;
   const partial = progress(r,snapshot(r),file);
+  // Equal text can align in several ways. Ranges only make sense for the marks on screen.
+  if (JSON.stringify(partial) !== shown)
+    throw Object.assign(Error('The displayed marks are out of date.'),{code:'STALE_REVIEW'});
   const entry = comparison(r,file);
   const {full} = entry;
   const parts = partsFor(full,partial,mode === 'reviewed');
   if (parts) {
     entry.baseText ??= r.text(file,r.base);
     entry.headText ??= r.text(file,r.head);
-    const render = rows=>checkpointText(full,rows,entry.baseText,entry.headText,mode);
-    const outline = text=>text?.replace(/^[ \t]+/gm,'');
     const before = rowsFor(full,parts,mode);
     const after = rowsFor(full,parts,mode,ranges);
-    const text = render(after);
+    const text = checkpointText(full,after,entry.baseText,entry.headText,mode);
+    if (text === undefined) throw Error('Select the whole change: a line without a final newline would join the next.');
     const saved = partial ? entry.saved : mode === 'reviewed' ? entry.headText : entry.baseText;
-    // Only build on marks that reproduce the checkpoint, ignoring folded indentation.
-    if (text !== undefined && outline(render(before)) === outline(saved) &&
+    if (reproduces(full,before,entry.baseText,entry.headText,saved) &&
         JSON.stringify(before) !== JSON.stringify(after)) {
       r.set(file,rev,text);
       return Object.assign(entry,{saved:text,partial:editsFor(full,after)});
@@ -92,7 +93,7 @@ function select(r,file,mode,ranges) {
   r.stageRanges(file,rev,ranges,{edits});
 }
 
-function mark(r, params) {
+function mark(r, params, shown) {
   const file = params.get('file');
   const mode = params.get('mode');
   const rev = mode === 'remaining' ? r.head : mode === 'reviewed' ? r.base : null;
@@ -110,7 +111,7 @@ function mark(r, params) {
       ['additions','deletions'].includes(side) && Number.isSafeInteger(range?.first) &&
       range.first >= 1 && Number.isSafeInteger(range.last) && range.last >= range.first))
       throw Error('Invalid review selection.');
-    return select(r,file,mode,ranges);
+    return select(r,file,mode,ranges,shown);
   }
   const side = params.get('side');
   const first = Number(params.get('first'));
@@ -206,6 +207,8 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
         if (req.headers['if-none-match'] === etag) return res.writeHead(304).end();
         return res.end(body);
       }
+      let body = '';
+      if (req.method === 'PUT') for await (const chunk of req.setEncoding('utf8')) body += chunk;
       const r = open(req.headers['x-diff-engine']);
       if (!r) return send(409,{error:'The review was closed.'});
       if (req.method === 'GET' && route === 'review') {
@@ -224,7 +227,7 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
       if (req.method === 'GET' && route === 'file') return send(200,await documentFor(r,searchParams));
       if (req.method === 'GET' && route === 'functions') return send(200,await functionsFor(r,searchParams));
       if (req.method === 'PUT' && route === 'review') {
-        mark(r,searchParams);
+        mark(r,searchParams,body);
         res.setHeader('ETag',tag(r));
         const state = snapshot(r);
         return send(200,{...state,progress:progress(r,state,searchParams.get('file'))});

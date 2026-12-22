@@ -35,7 +35,12 @@ exports.review = function review(cwd, ref, {
     const indexed = (args,input) => run(cwd,args,{...env,GIT_INDEX_FILE:index},input);
     try {
       if (tree) indexed(['read-tree',tree]);
-      else fs.copyFileSync(userIndex,index);
+      else {
+        // Git rechecks files as new as the index, so a same-size edit just after staging is seen.
+        const {atime,mtime} = fs.statSync(userIndex);
+        fs.copyFileSync(userIndex,index);
+        fs.utimesSync(index,atime,mtime);
+      }
       edit(indexed);
       return indexed(['write-tree']).trim();
     } finally {

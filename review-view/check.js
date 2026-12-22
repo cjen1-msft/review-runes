@@ -357,12 +357,40 @@ async function check() {
     assert.ok(await tick(file).evaluate(e=>e.indeterminate));
     assert.equal(marks(),original.join(''));
     assert.equal(held.length,1);
+    const leave = ()=>page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    assert.equal(await leave(),false);
     const second = page.waitForResponse(r=>r.request().method()==='PUT' && r.request() !== held[0]);
     release();
     assert.equal((await second).status(),200);
     await page.unroute('**/review?*');
     assert.equal(marks(),[original[0],added[0],added[2],...original.slice(1)].join(''));
     assert.deepEqual(await done(),[2,4]);
+
+    await page.waitForFunction(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+
+    // If the server disagrees and reloading fails, the old marks keep their old ETag.
+    const tags = [];
+    await page.route('**/review*',async route=>{
+      if (route.request().method() !== 'PUT') return route.abort();
+      tags.push(route.request().headers()['if-match']);
+      if (tags.length > 1) return route.abort();
+      await new Promise(resolve=>setTimeout(resolve,300));
+      await route.fulfill({json:{remaining:[],reviewed:[],progress:null},headers:{ETag:'"other"'}});
+    });
+    for (const n of [3,2]) {
+      await gutter(n,'addition').click({position:{x:30,y:8}});
+      await page.locator('#lines').click();
+    }
+    await page.locator('#status[data-error]').waitFor();
+    await gutter(3,'addition').click({position:{x:30,y:8}});
+    await page.locator('#lines').click();
+    await page.waitForFunction(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    assert.equal(tags.length,2);
+    assert.equal(tags[1],tags[0]);
+    await page.unroute('**/review*');
+    await page.locator('#refresh:enabled').click();
+    await page.locator('#refresh:enabled').waitFor();
+    await gutter(2,'addition').waitFor();
 
     // A failed save withdraws it and the marks queued behind it, even if reloading fails.
     const saved = marks();
@@ -653,6 +681,20 @@ async function check() {
     await folderCheck.click();
     await clean.locator('[data-path="Unreviewed/docs"] summary').waitFor();
     assert.equal(await clean.locator('#paths .row input:checked').count(),0);
+    // Marks made while source is open appear when returning to the cached diff.
+    await child.locator('button').click();
+    const addedCell = clean.locator('#code [data-column-number="2"][data-line-type="change-addition"]');
+    await addedCell.waitFor();
+    await clean.click('#files');
+    await clean.locator('#browser summary[title="docs"]').click();
+    await clean.locator('#browser button[title="docs/read me.txt"]').click();
+    await clean.locator('#detail [data-line="2"]').waitFor();
+    await clean.click('#tracker');
+    await folderCheck.click();
+    await child.locator('button').click();
+    await addedCell.and(clean.locator('[data-done]')).waitFor();
+    await folderCheck.click();
+    await clean.locator('[data-path="Unreviewed/docs"] summary').waitFor();
     if (process.env.REVIEW_RUNES_DIFF === 'difftastic') {
       write('indent.cpp','void f()\n{\n  stay();\n  go();\n}\n');
       git('add','indent.cpp');
@@ -674,6 +716,25 @@ async function check() {
       await selector.selectOption('difftastic');
       await clean.locator('#code [data-line="3"][data-line-type="context"]').waitFor();
       assert.equal(git('for-each-ref','refs/review-runes/'),checkpoint);
+
+      // Switching engines waits for queued saves, which keep the engine they were made with.
+      let release;
+      const gate = new Promise(resolve=>{release = resolve});
+      const statuses = [];
+      clean.on('response',r=>{if (r.request().method() === 'PUT') statuses.push(r.status())});
+      await clean.route('**/review?*',async route=>{
+        await gate;
+        await route.continue();
+      });
+      for (const type of ['deletion','addition']) {
+        await clean.locator(`#code [data-column-number="4"][data-line-type="change-${type}"]`).click({position:{x:30,y:8}});
+        await clean.locator('#lines').click();
+      }
+      await selector.selectOption('git');
+      release();
+      await clean.locator('#refresh:enabled').waitFor();
+      assert.deepEqual(statuses,[200,200]);
+      assert.ok(await clean.locator('#paths .check[data-file="indent.cpp"]').isChecked());
     }
   } finally {
     await browser?.close();
