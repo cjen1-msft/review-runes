@@ -45,9 +45,11 @@ ${body}
       update_store_raw_size(details, size);
     }`;
     write('cache.cpp',cache(before));
-    git('add','example.cpp','guard.cpp','cache.cpp');
+    write('indent.cpp','void f()\n{\n  stay();\n  f(x);\n  go();\n}\n');
+    git('add','example.cpp','guard.cpp','cache.cpp','indent.cpp');
     git('commit','-m','before');
     write('cache.cpp',cache(after));
+    write('indent.cpp','void f()\n{\n\tstay();\n  f( x );\n  next();\n}\n');
     write('guard.cpp',`void f()
 {
   if (!endorsement.previous_version)
@@ -78,6 +80,18 @@ ${body}
     execFileSync('git',['diff','--cached','--exit-code',r.head],{cwd,env});
     r.stageRanges('example.cpp',r.head,{additions:{first:2,last:2}});
     assert.equal(r.text('example.cpp'),'void f() {\n  call();\n}\n  if (ready) {\n');
+
+    const viewer = require('./review').review(cwd,'HEAD~',{worktree:true});
+    const display = viewer.fullPatch();
+    assert.ok(display.includes(`   {\n-${before.replaceAll('\n','\n-')}\n+${after.replaceAll('\n','\n+')}\n   }\n`));
+    assert.ok(display.includes(' \tstay();\n-  f(x);\n-  go();\n+  f( x );\n+  next();\n'));
+    assert.deepEqual(viewer.changes('indent.cpp',viewer.head),[
+      {oldIndex:3,newIndex:3,deletions:2,additions:2}
+    ]);
+    viewer.stageRange('indent.cpp',viewer.head,4);
+    assert.equal(viewer.text('indent.cpp'),viewer.source('indent.cpp'));
+    viewer.stageRange('indent.cpp',viewer.base,4);
+    assert.equal(viewer.text('indent.cpp'),viewer.text('indent.cpp',viewer.base));
   }
   write('a','original\n');
   write('b','original\n');

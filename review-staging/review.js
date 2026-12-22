@@ -27,6 +27,7 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
   const id = createHash('sha256').update(JSON.stringify([branch,ref])).digest('hex');
   const reviewRef = `refs/review-runes/${id}`;
   const env = {...process.env, GIT_LITERAL_PATHSPECS:'1'};
+  if (worktree) env.REVIEW_RUNES_VIEWER = '1';
   function git(args, input) {
     return run(cwd,args,env,input);
   }
@@ -170,6 +171,22 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
     const original = text(file);
     const lines = original.split(/(?<=\n)/);
     const desired = text(file,rev).split(/(?<=\n)/);
+    // Carry hidden indentation with the visible review, including on reopen.
+    // Only gaps between aligned edits are context.
+    if (worktree && env.REVIEW_RUNES_DIFF === 'difftastic') {
+      let i = 0, j = 0;
+      for (const edit of [...edits,{oldIndex:lines.length,newIndex:desired.length,deletions:0,additions:0}]) {
+        while (i < edit.oldIndex && j < edit.newIndex) {
+          if (lines[i] !== desired[j] && lines[i].replace(/^[ \t]+/,'') === desired[j].replace(/^[ \t]+/,''))
+            lines[i] = desired[j];
+          i++;
+          j++;
+        }
+        i = edit.oldIndex+edit.deletions;
+        j = edit.newIndex+edit.additions;
+      }
+    }
+    const unchanged = lines.join('');
     for (const {oldIndex,newIndex,deletions:n,additions:m} of edits.toReversed()) {
       if (!wholeReplacement) {
         const remove = ranges.deletions, add = ranges.additions;
@@ -205,7 +222,7 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
         lines.splice(oldIndex,n,...desired.slice(newIndex+from,newIndex+to));
     }
     const result = lines.join('');
-    if (result === original) throw Error('Place the cursor on a change or immediately below a deletion.');
+    if (result === unchanged) throw Error('Place the cursor on a change or immediately below a deletion.');
     set(file,rev,result);
   }
   return {files, text, source, directory, patch, fullPatch, changes, set, setFiles, stageRange, stageRanges, base, head, tip, allowed, ref, id,
