@@ -4,6 +4,9 @@
 losing your place when you record progress. The diagram explains; the reviewer
 decides what counts as read.
 
+Press **Ctrl+F** (**Cmd+F** on Mac) from any pane to search the open diff
+or source file, including offscreen lines and deletions. **Esc** closes search.
+
 ### Review before committing
 
 The browser compares the merge base with saved working-tree contents, including

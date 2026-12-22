@@ -40,6 +40,11 @@ const api = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : {
 };
 const select = document.querySelector('select');
 const main = document.querySelector('main');
+if (typeof acquireVsCodeApi !== 'function') window.addEventListener('keydown',event=>{
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') return;
+  event.preventDefault();
+  api.postMessage('find');
+});
 let views;
 let request=0, width=0;
 const folded = new Set();

@@ -85,9 +85,20 @@ async function pollDiagrams() {
   }
 }
 pollDiagrams();
+function findInFile() {
+  diffPanel.api.setActive();
+  current().openSearch({mode:'find'});
+}
+window.addEventListener('keydown',event=>{
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+      event.key.toLowerCase() !== 'f' || !current().getItem(path)) return;
+  event.preventDefault();
+  findInFile();
+});
 window.addEventListener('message',({source,data}) => {
   if (source !== map.contentWindow) return;
   if (data === 'ready') return sendMaps();
+  if (data === 'find' && current().getItem(path)) return findInFile();
   if (data?.layout) {
     const {index,width,folded,request} = data.layout;
     const dot = maps[index]?.dot;

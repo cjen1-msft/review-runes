@@ -164,6 +164,18 @@ async function check() {
     await page.locator('#diagrams').click();
     await page.locator('#paths').waitFor({state:'hidden'});
     assert.equal(await row(2).textContent(),added[0].trim());
+    const find = page.locator('input[data-search]:visible');
+    assert.equal(await row(301).count(),0);
+    await map.locator('select').press('Control+f');
+    await find.waitFor();
+    await page.keyboard.insertText('original 300');
+    await row(301).waitFor();
+    await page.keyboard.press('Escape');
+    await find.waitFor({state:'hidden'});
+    await page.locator('#diagrams').press('Control+f');
+    await find.fill('original 11');
+    await gutter(11,'deletion').waitFor();
+    await page.keyboard.press('Escape');
     await map.locator('select').selectOption({label:'Zoom.dot'});
     await map.locator('[aria-expanded="true"] text').click();
     const extra = '.vscode/semantic-views/Extra.dot';
