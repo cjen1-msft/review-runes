@@ -66,11 +66,11 @@ function progress(r,state,file) {
 function select(r,file,mode,ranges,shown) {
   const rev = mode === 'remaining' ? r.head : r.base;
   const partial = progress(r,snapshot(r),file);
-  // Equal text can align in several ways. Ranges only make sense for the marks on screen.
-  if (JSON.stringify(partial) !== shown)
-    throw Object.assign(Error('The displayed marks are out of date.'),{code:'STALE_REVIEW'});
   const entry = comparison(r,file);
   const {full} = entry;
+  // Equal text can align in several ways. Ranges only make sense for the diff and marks on screen.
+  if (JSON.stringify([full,partial]) !== shown)
+    throw Object.assign(Error('The displayed marks are out of date.'),{code:'STALE_REVIEW'});
   const parts = partsFor(full,partial,mode === 'reviewed');
   if (parts) {
     entry.baseText ??= r.text(file,r.base);

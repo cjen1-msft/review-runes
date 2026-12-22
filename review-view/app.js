@@ -674,7 +674,8 @@ function mark(file,action) {
   notice();
   const before = {state,marks:new Map(Array.from(files,([path,{parts,partial}])=>[path,{parts,partial}]))};
   const partial = applyMark(file,action);
-  const save = {file,action,before,expected:marksOf(state,partial)};
+  const shown = JSON.stringify([files.get(file)?.blocks,before.marks.get(file)?.partial]);
+  const save = {file,action,before,shown,expected:marksOf(state,partial)};
   saves.push(save);
   current().clearSelectedLines();
   paintMarks();
@@ -690,7 +691,7 @@ async function persist(save) {
   let problem;
   try {
     const saved = await request(`review?${new URLSearchParams({file,...action})}`,
-      {method:'PUT',headers:loaded(),body:JSON.stringify(save.before.marks.get(file)?.partial)});
+      {method:'PUT',headers:loaded(),body:save.shown});
     if (marksOf(saved,saved.progress) === save.expected) {
       etag = saved.etag;
       return void saves.shift();
