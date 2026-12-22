@@ -17,16 +17,12 @@ exports.review = function review(cwd, ref, {
     ref = JSON.parse(fs.readFileSync(config,'utf8'))?.base;
   }
   if (typeof ref !== 'string' || !ref.trim()) throw Error('Expected a Git ref in "base".');
-  if (run(cwd,['rev-parse','--show-prefix']).trimEnd())
-    throw Error('Open the Git worktree root as the first workspace folder.');
-  const tip = run(cwd,['rev-parse','--verify','HEAD^{commit}']).trim();
-  function mergeBase() {
-    const upstream = run(cwd,['rev-parse','--verify','--end-of-options',`${ref}^{commit}`]).trim();
-    return run(cwd,['merge-base',upstream,tip]).trim();
-  }
+  const [prefix,gitDir,userIndex,tip,symbolic] = run(cwd,['rev-parse','--show-prefix','--absolute-git-dir',
+    '--path-format=absolute','--git-path','index','HEAD^{commit}','--symbolic-full-name','HEAD']).split('\n');
+  if (prefix) throw Error('Open the Git worktree root as the first workspace folder.');
+  const mergeBase = () => run(cwd,['merge-base','--end-of-options',ref,tip]).trim();
   const base = mergeBase();
-  const gitDir = run(cwd,['rev-parse','--absolute-git-dir']).trimEnd();
-  const branch = run(cwd,['branch','--show-current']).trimEnd() || tip;
+  const branch = symbolic === 'HEAD' ? tip : symbolic.replace(/^refs\/heads\//,'');
   const id = createHash('sha256').update(JSON.stringify([branch,ref])).digest('hex');
   const reviewRef = `refs/review-runes/${id}`;
   const env = {...process.env, GIT_LITERAL_PATHSPECS:'1'};
@@ -39,7 +35,7 @@ exports.review = function review(cwd, ref, {
     const indexed = (args,input) => run(cwd,args,{...env,GIT_INDEX_FILE:index},input);
     try {
       if (tree) indexed(['read-tree',tree]);
-      else fs.copyFileSync(git(['rev-parse','--path-format=absolute','--git-path','index']).trimEnd(),index);
+      else fs.copyFileSync(userIndex,index);
       edit(indexed);
       return indexed(['write-tree']).trim();
     } finally {
@@ -85,7 +81,13 @@ exports.review = function review(cwd, ref, {
     previousBase = JSON.parse(fs.readFileSync(`${legacy}.json`,'utf8')).base;
     save(run(cwd,['write-tree'],{...env,GIT_INDEX_FILE:legacy}).trim(),previousBase);
   }
-  const changed = (a,b) => git(['diff','--no-renames','--name-only','-z',a,b,'--']).split('\0').filter(Boolean);
+  const lists = new Map();
+  const changed = (a,b) => {
+    const key = [a,b].sort().join();
+    if (!lists.has(key))
+      lists.set(key,git(['diff','--no-renames','--name-only','-z',a,b,'--']).split('\0').filter(Boolean));
+    return [...lists.get(key)];
+  };
   const allowed = new Set(changed(base,head));
   const files = rev => changed(checkpoint || base,rev);
   if (checkpoint) {
