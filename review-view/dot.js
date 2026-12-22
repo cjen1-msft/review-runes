@@ -14,6 +14,15 @@ function wrap(label,limit) {
   }).join('\\n');
 }
 
+// Graphviz emits its own defaults too. Mark only colours supplied by the author.
+function colours({color,fillcolor,fontcolor}) {
+  const attrs = {};
+  if (color) attrs.color = color;
+  if (fillcolor) attrs.fillcolor = fillcolor;
+  if (fontcolor) attrs.fontcolor = fontcolor;
+  return {...attrs,class:Object.keys(attrs).join(' ')};
+}
+
 function render(viz,{dot,width,folded}) {
   // Let Graphviz parse DOT, but own presentation and navigation.
   const {objects=[],edges=[],directed,_subgraph_cnt:count=0} =
@@ -34,10 +43,11 @@ function render(viz,{dot,width,folded}) {
     const label = group.label || group.name;
     const closed = folded.includes(id);
     const children = [];
-    if (closed) graph.nodes.push({name:id,attributes:{id,label:`+  ${label} (${group.nodes.length})`}});
+    const paint = colours({...group,fillcolor:group.fillcolor || group.bgcolor});
+    if (closed) graph.nodes.push({name:id,attributes:{id,label:`+  ${label} (${group.nodes.length})`,...paint}});
     else graph.subgraphs.push({name:`cluster_${id}`,nodes:children,
-      graphAttributes:{id,label:`-  ${label}`,style:'rounded',margin:10,labeljust:'l',
-        color:group.color || '#8595aa',penwidth:2}});
+      graphAttributes:{id,label:`-  ${label}`,style:paint.fillcolor ? 'rounded,filled' : 'rounded',margin:10,labeljust:'l',
+        color:'#8595aa',penwidth:2,...paint}});
     for (const n of group.nodes) {
       if (owners.has(n)) throw Error('Use separate, non-nested clusters.');
       owners.set(n,children);
@@ -56,12 +66,12 @@ function render(viz,{dot,width,folded}) {
       links[id] = {file,line,open};
       label = `${file.split('/').pop()}:${line}\\n${label}`;
     }
-    (owners.get(n) ?? graph.nodes).push({name:id,attributes:{id,label}});
+    (owners.get(n) ?? graph.nodes).push({name:id,attributes:{id,label,...colours(node)}});
   }
   for (const edge of edges) {
     const tail = names.get(edge.tail), head = names.get(edge.head);
     if (tail === head && tail.startsWith('group')) continue;
-    graph.edges.push({tail,head,attributes:{label:edge.label || '',style:edge.style || 'solid'}});
+    graph.edges.push({tail,head,attributes:{label:edge.label || '',style:edge.style || 'solid',...colours(edge)}});
   }
   return {svg:viz.renderString(graph,{format:'svg'}),links};
 }

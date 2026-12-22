@@ -15,16 +15,19 @@ svg{display:block;max-width:none}
 svg [data-file]{cursor:pointer}
 svg [data-file]:is(:hover,:focus-visible,[aria-current]){outline:2px solid var(--vscode-focusBorder,#58a6ff);outline-offset:2px}
 svg.dot{margin:auto;height:auto;max-width:100%}
-.dot text{fill:CanvasText;font-family:Arial,sans-serif}
+.dot text{font-family:Arial,sans-serif}
+.dot g:not(.fontcolor)>text{fill:CanvasText}
 .dot .node text{font-size:13px}
 .dot .edge text{font-size:11px}
 .dot .cluster text{font-size:12px;paint-order:stroke;stroke:Canvas;stroke-width:4px}
-.dot .edge path,.dot .edge polygon{stroke:#8595aa}
-.dot .edge polygon{fill:#8595aa}
-.dot .node path{fill:light-dark(#f4f8fe,#192839);stroke:#8098b7}
+.dot .edge:not(.color) :is(path,polygon){stroke:#8595aa}
+.dot .edge:not(.color,.fillcolor) polygon{fill:#8595aa}
+.dot .node:not(.fillcolor) path{fill:light-dark(#f4f8fe,#192839)}
+.dot .node:not(.color) path{stroke:#8098b7}
 .dot [role=button]{cursor:pointer}
-.dot [role=button] text,.dot [data-file] text:first-of-type{fill:light-dark(#20589a,#9ccaff);font-weight:bold}
-.dot .node:is(:hover,[aria-current]) path{fill:light-dark(#dbeaff,#284b72)}
+.dot [role=button] text,.dot [data-file] text:first-of-type{font-weight:bold}
+.dot [role=button]:not(.fontcolor) text,.dot [data-file]:not(.fontcolor) text:first-of-type{fill:light-dark(#20589a,#9ccaff)}
+.dot .node:not(.fillcolor):is(:hover,[aria-current]) path{fill:light-dark(#dbeaff,#284b72)}
 </style>
 <header><select aria-label="Diagram"></select></header>
 <main></main>
@@ -72,6 +75,14 @@ function display(result) {
     if (node.namespaceURI !== ns || !tags.has(node.localName)) {
       node.remove();
       continue;
+    }
+    // Preserve inline paint as presentation attributes, not arbitrary CSS.
+    if (node.hasAttribute('style')) {
+      for (const property of ['color','fill','stroke','stop-color']) {
+        const value = node.style.getPropertyValue(property);
+        if (value === 'none' || CSS.supports('color',value))
+          node.setAttribute(property,value);
+      }
     }
     for (const attr of [...node.attributes]) {
       if (attr.namespaceURI || /^(on|href|style|tabindex|autofocus)/i.test(attr.name))

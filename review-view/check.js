@@ -79,7 +79,7 @@ async function check() {
     const index = git('ls-files','--stage');
     fs.mkdirSync(path.join(cwd,'.vscode','semantic-views'),{recursive:true});
     write('.vscode/semantic-views/Walk.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240">
-      <text y="20" data-file="${file}" data-line="200" data-open="review">Outside the hunk</text>
+      <text y="20" style="fill:#225533;display:none" data-file="${file}" data-line="200" data-open="review">Outside the hunk</text>
       <text y="50" data-file="${file}" data-line="2" data-open="review">First addition</text>
       <text y="80" data-file="context.txt" data-line="2">Source</text>
       <text y="110" data-file="${file}" data-line="201" data-open="review">Nearby</text>
@@ -100,10 +100,10 @@ async function check() {
         a -> stop [style=invis]
       }
       subgraph cluster_new {
-        label="After"; color="#338844"
-        b [label="Pause" file="${file}" line=14]
+        label="After"; color="#338844"; fillcolor="#e0f0e0"; fontcolor="#225533"
+        b [label="Pause" file="${file}" line=14 color="#127744" fillcolor="#223344" fontcolor=white]
         b -> resume
-        resume -> b [label="Retry"]
+        resume -> b [label="Retry" color="#cc3344" fontcolor="#993311"]
       }
     }`);
     server = await start(cwd,'main');
@@ -191,14 +191,25 @@ async function check() {
     await map.getByText('savedStep').waitFor();
     fs.unlinkSync(path.join(cwd,extra));
     await map.getByText('First addition').waitFor();
+    assert.equal(await map.getByText('Outside the hunk').evaluate(e=>getComputedStyle(e).fill),'rgb(34, 85, 51)');
     assert.equal(await sample.locator('[data-linked][data-line="2"]').count(),1);
     await map.locator('select').selectOption({label:'Zloop.dot'});
     await map.getByText('Retry').waitFor();
     assert.deepEqual(await map.locator('.cluster path').evaluateAll(paths=>paths.map(p=>p.getAttribute('stroke'))),
       ['#cc3344','#338844']);
     assert.equal(await map.locator('.edge').count(),2);
+    const paint = locator=>locator.evaluate(e=>[getComputedStyle(e).fill,getComputedStyle(e).stroke]);
+    const retry = map.locator('.edge').filter({hasText:'Retry'});
+    assert.deepEqual(await paint(retry.locator('polygon')),['rgb(204, 51, 68)','rgb(204, 51, 68)']);
+    assert.equal((await paint(retry.locator('text')))[0],'rgb(153, 51, 17)');
+    const after = map.locator('.cluster').filter({hasText:'After'});
+    assert.equal((await paint(after.locator('path')))[0],'rgb(224, 240, 224)');
+    assert.equal((await paint(after.locator('text')))[0],'rgb(34, 85, 51)');
     await map.getByText('Pause').click();
     await sample.locator('[data-linked][data-line="14"]').waitFor();
+    const pause = map.locator('.node[aria-current]');
+    assert.deepEqual(await paint(pause.locator('path')),['rgb(34, 51, 68)','rgb(18, 119, 68)']);
+    assert.equal((await paint(pause.locator('text').first()))[0],'rgb(255, 255, 255)');
     await map.getByText('Old A').click();
     await sample.locator('[data-linked][data-line="2"]').waitFor();
     assert.equal(await map.locator('[aria-current]').count(),1);

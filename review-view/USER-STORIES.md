@@ -85,7 +85,9 @@ For browser walkthroughs, save `.dot` files beside SVGs in
 `.vscode/semantic-views/`. Changes appear automatically. Use `label` for text,
 `file` and one-based `line` for links, and `open="source"` for context
 instead of the default diff. Use separate, non-nested `cluster_` subgraphs
-for collapsible phases. Review Runes supplies the styling.
+for collapsible phases. DOT `color`, `fillcolor` and `fontcolor` override
+the viewer's theme for nodes, edges and clusters. Hand-drawn SVGs can use
+inline `color`, `fill`, `stroke` and `stop-color` without enabling arbitrary CSS.
 
 ```dot
 digraph {
