@@ -27,7 +27,7 @@ async function setup(t,base,head) {
     `review?${new URLSearchParams({file:'a',mode:'remaining',scope:'selection',ranges:JSON.stringify(ranges)})}`,
     etag,{method:'PUT',body:JSON.stringify(shown)});
   const saved = ()=>git('show',`${git('for-each-ref','--format=%(refname)','refs/review-runes').trim()}:a`);
-  return {write,call,select,saved};
+  return {git,write,call,select,saved};
 }
 const row = line=>({additions:{first:line,last:line}});
 
@@ -46,6 +46,17 @@ test('reject a selection when equal text has been re-aligned under it',async t=>
   const [[,shown]] = (await call('diff',etag)).progress;
   assert.equal((await select(etag,shown,row(3))).status,200);
   assert.equal(saved(),'z\nx\ny\n');
+});
+
+test('reviews with the same content keep their own marks',async t=>{
+  const {git,call,select} = await setup(t,'z\n','z\nx\ny\nx\n');
+  const topic = await select((await call('review')).etag,null,row(2));
+  git('switch','-c','other');
+  const other = await select((await call('review')).etag,null,row(4));
+  assert.equal(other.status,200);
+  assert.notDeepEqual(other.progress,topic.progress);
+  git('switch','topic');
+  assert.deepEqual((await call('diff',topic.etag)).progress,[['a',topic.progress]]);
 });
 
 test('reject a selection that would join rows without a final newline',async t=>{

@@ -26,11 +26,11 @@ const snapshot = r => ({
   head:r.tip, ref:r.ref, engine:r.engine, remaining:r.files(r.head), reviewed:r.files(r.base)
 });
 
-// Marks move within a fixed base -> HEAD diff. Keep the latest one per file so
+// Marks move within a fixed base -> HEAD diff. Keep the latest per review and file so
 // that a mark never has to run a structural diff again.
 const comparisons = new Map();
 function comparison(r,file,full) {
-  const key = `${r.engine}\0${file}`;
+  const key = `${r.id}\0${r.engine}\0${file}`;
   let entry = comparisons.get(key);
   if (entry?.base !== r.base || entry.head !== r.head) {
     entry = {base:r.base,head:r.head,full:full ?? r.changes(file,r.head,r.base)};
