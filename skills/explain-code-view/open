@@ -30,7 +30,7 @@ else
   (
     flock 8
     cp review-view/*.{js,mjs,html,css,json} "$runtime/review-view/"
-    cp review-staging/review.js "$runtime/review-staging/"
+    cp review-staging/review.js review-staging/difft-patch.py "$runtime/review-staging/"
     cp semantic-views/sidebar.html "$runtime/semantic-views/"
     cd "$runtime/review-view"
     if [[ ! -e ../installed ]]; then

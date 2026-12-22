@@ -11,6 +11,8 @@ import shlex
 import subprocess
 import sys
 
+VIEWER = os.getenv("REVIEW_RUNES_VIEWER") == "1"
+
 
 def lines(blob):
     *complete, tail = blob.split(b"\n")
@@ -18,7 +20,7 @@ def lines(blob):
 
 
 class Alignment(difflib.SequenceMatcher):
-    def __init__(self, old, new, result, viewer):
+    def __init__(self, old, new, result):
         super().__init__(None, old, new)
         # Difftastic can align changed rows, including identical braces.
         changed = {"lhs": set(), "rhs": set()}
@@ -34,7 +36,7 @@ class Alignment(difflib.SequenceMatcher):
                 continue
             if i in changed["lhs"] or j in changed["rhs"]:
                 continue
-            if old[i] != new[j] and not (viewer and old[i].lstrip(b" \t") == new[j].lstrip(b" \t")):
+            if old[i] != new[j] and not (VIEWER and old[i].lstrip(b" \t") == new[j].lstrip(b" \t")):
                 continue
             if self.blocks and (i, j) == (x, y):
                 a, b, n = self.blocks.pop()
@@ -55,7 +57,7 @@ def patch(name, left, right, context):
         return None
     old, new = lines(left.read_bytes()), lines(right.read_bytes())
     output = bytearray(f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n".encode())
-    alignment = Alignment(old, new, result, os.getenv("REVIEW_RUNES_VIEWER") == "1")
+    alignment = Alignment(old, new, result)
     for group in alignment.get_grouped_opcodes(context):
         _, a, _, b, _ = group[0]
         _, _, x, _, y = group[-1]
@@ -73,7 +75,7 @@ def patch(name, left, right, context):
 def diff(base, head, context, paths, external):
     args = ["git", "--no-pager", "--literal-pathspecs", "diff", "--no-renames",
             "--no-color", "--no-textconv", "--inter-hunk-context=0",
-            *([] if os.getenv("REVIEW_RUNES_DIFF") == "difftastic" else ["--binary"]),
+            *([] if VIEWER else ["--binary"]),
             "--src-prefix=a/", "--dst-prefix=b/", f"-U{context}",
             "--ext-diff" if external else "--no-ext-diff",
             "--end-of-options", base, head, "--", *paths]

@@ -571,6 +571,28 @@ async function check() {
     await folderCheck.click();
     await clean.locator('[data-path="Unreviewed/docs"] summary').waitFor();
     assert.equal(await clean.locator('#paths .row input:checked').count(),0);
+    if (process.env.REVIEW_RUNES_DIFF === 'difftastic') {
+      write('indent.cpp','void f()\n{\n  stay();\n  go();\n}\n');
+      git('add','indent.cpp');
+      git('commit','-m','indent baseline','--','indent.cpp');
+      write('indent.cpp','void f()\n{\n    stay();\n  next();\n}\n');
+      await clean.reload();
+      await clean.click('#tracker');
+      await clean.click('#paths button[title="indent.cpp"]');
+      const selector = clean.getByRole('combobox',{name:'Diff engine'});
+      const line = clean.locator('#code [data-line="3"]:not([data-line-type="change-deletion"])');
+      await line.filter({hasText:'stay();'}).waitFor();
+      assert.equal(await selector.inputValue(),'difftastic');
+      assert.equal(await line.textContent(),'    stay();');
+      assert.equal(await line.getAttribute('data-line-type'),'context');
+      const checkpoint = git('for-each-ref','refs/review-runes/');
+      await selector.selectOption('git');
+      await clean.locator('#code [data-line="3"][data-line-type="change-addition"]').waitFor();
+      assert.equal(await clean.locator('#diff').textContent(),'indent.cpp');
+      await selector.selectOption('difftastic');
+      await clean.locator('#code [data-line="3"][data-line-type="context"]').waitFor();
+      assert.equal(git('for-each-ref','refs/review-runes/'),checkpoint);
+    }
   } finally {
     await browser?.close();
     server?.close();

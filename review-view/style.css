@@ -20,7 +20,7 @@
 [hidden] { display:none !important }
 body { margin:0; height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) }
 header, footer { display:flex; gap:8px; align-items:center; padding:8px 12px; background:var(--panel) }
-header { border-bottom:1px solid var(--line) }
+header { min-width:0; border-bottom:1px solid var(--line) }
 code { font:12px/1.5 var(--mono) }
 code, small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #revision, #count, small { color:var(--muted) }

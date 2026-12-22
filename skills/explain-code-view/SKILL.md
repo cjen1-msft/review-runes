@@ -7,7 +7,9 @@ Run `bash <skill-dir>/open [base-ref]` in the checkout to start or reuse
 the viewer. Return the printed URL. Opening a diff does not require a
 diagram. Never mark changes reviewed.
 
-The diff includes saved edits to tracked files. The Diagrams pane reads
+The diff includes saved edits to tracked files. The header selector switches
+between Difftastic for structural explanations and Git for the full text diff.
+Both show the same review checkpoint. The Diagrams pane reads
 local DOT files from the worktree.
 Save `.vscode/semantic-views/<title>.dot` at the worktree root. Reuse your
 title on edits; preserve others. Don't stage. Diagrams hot-reload.

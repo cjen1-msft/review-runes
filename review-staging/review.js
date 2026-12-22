@@ -7,7 +7,10 @@ function run(cwd, args, env = process.env, input) {
   return execFileSync('git', args, {cwd, env, input, encoding:'utf8', stdio:'pipe', maxBuffer:16*1024*1024});
 }
 
-exports.review = function review(cwd, ref, {worktree=false} = {}) {
+exports.review = function review(cwd, ref, {
+  worktree=false, engine=process.env.REVIEW_RUNES_DIFF === 'difftastic' ? 'difftastic' : 'git'
+} = {}) {
+  if (!['git','difftastic'].includes(engine)) throw Error('Unknown diff engine.');
   if (ref === undefined) {
     const config = path.join(cwd,'.vscode','review.json');
     if (!fs.existsSync(config)) return;
@@ -27,7 +30,6 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
   const id = createHash('sha256').update(JSON.stringify([branch,ref])).digest('hex');
   const reviewRef = `refs/review-runes/${id}`;
   const env = {...process.env, GIT_LITERAL_PATHSPECS:'1'};
-  if (worktree) env.REVIEW_RUNES_VIEWER = '1';
   function git(args, input) {
     return run(cwd,args,env,input);
   }
@@ -119,9 +121,9 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
   }
 
   function diff(from,rev,context,...paths) {
-    if (env.REVIEW_RUNES_DIFF === 'difftastic')
+    if (engine === 'difftastic')
       return execFileSync('python3',[path.join(__dirname,'difft-patch.py'),from,rev,String(context),...paths],
-        {cwd,env,encoding:'utf8',stdio:'pipe',maxBuffer:16*1024*1024});
+        {cwd,env:{...env,REVIEW_RUNES_VIEWER:worktree ? '1' : '0'},encoding:'utf8',stdio:'pipe',maxBuffer:16*1024*1024});
     return git(['diff','--no-color','--no-renames','--no-textconv','--no-ext-diff','--inter-hunk-context=0',
       '--src-prefix=a/','--dst-prefix=b/',`-U${context}`,from,rev,'--',...paths]);
   }
@@ -173,7 +175,7 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
     const desired = text(file,rev).split(/(?<=\n)/);
     // Carry hidden indentation with the visible review, including on reopen.
     // Only gaps between aligned edits are context.
-    if (worktree && env.REVIEW_RUNES_DIFF === 'difftastic') {
+    if (worktree && engine === 'difftastic') {
       let i = 0, j = 0;
       for (const edit of [...edits,{oldIndex:lines.length,newIndex:desired.length,deletions:0,additions:0}]) {
         while (i < edit.oldIndex && j < edit.newIndex) {
@@ -225,6 +227,6 @@ exports.review = function review(cwd, ref, {worktree=false} = {}) {
     if (result === unchanged) throw Error('Place the cursor on a change or immediately below a deletion.');
     set(file,rev,result);
   }
-  return {files, text, source, directory, patch, fullPatch, changes, set, setFiles, stageRange, stageRanges, base, head, tip, allowed, ref, id,
+  return {files, text, source, directory, patch, fullPatch, changes, set, setFiles, stageRange, stageRanges, base, head, tip, allowed, ref, id, engine,
     get version() {return checkpoint || base;}};
 };

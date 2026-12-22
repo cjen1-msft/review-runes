@@ -8,6 +8,8 @@ import {minimap} from './minimap.js';
 import {createDockview,themeGithubDark,themeGithubLight} from 'dockview';
 
 const el = id => document.getElementById(id);
+const engine = el('engine');
+engine.selectedIndex = -1;
 const map = document.querySelector('iframe');
 const parse = patch => parsePatchFiles(patch,{disableLineMatching:true,throwOnError:true}).flatMap(p=>p.files);
 const files = new Map();
@@ -23,8 +25,10 @@ function notice(text = '',error = false) {
   el('status').toggleAttribute('data-error',error);
 }
 
-async function request(route,options) {
-  const response = await fetch(route,options);
+async function request(route,options={}) {
+  const headers = new Headers(options.headers);
+  if (engine.value) headers.set('X-Diff-Engine',engine.value);
+  const response = await fetch(route,{...options,headers});
   if (response.status === 304) return;
   const value = await response.json();
   if (!response.ok) throw Object.assign(Error(value.error),{status:response.status});
@@ -605,6 +609,7 @@ for (const scope of ['lines','change']) el(scope).onclick = () => {
 
 function lock(locked) {
   busy = locked;
+  engine.disabled = locked;
   el('refresh').disabled = el('browser').inert = el('paths').inert = map.inert = el('code-host').inert = el('detail').inert = locked;
   updateActions();
 }
@@ -641,11 +646,13 @@ async function mark(file,action) {
 async function refresh(message) {
   if (busy) return;
   const source = current() === detail && path;
+  const linked = anchor;
   pending?.abort();
   lock(true);
   notice('Refreshing...');
   try {
     const [snapshot,views] = await Promise.all([request('review'),request('diagrams')]);
+    engine.value = snapshot.engine;
     const data = await request('diff',{headers:{'If-Match':snapshot.etag}});
     const patches = data.patch ? data.patch.split(/(?=^diff --git )/m) : [];
     if (patches.length !== data.files.length) throw Error('The Git file list and patch disagree.');
@@ -669,15 +676,17 @@ async function refresh(message) {
     detail.setItems([]);
     overview.clear();
   } catch (error) {
+    if (state) engine.value = state.engine;
     return notice(error.message,true);
   } finally {
     lock(false);
   }
-  if (source) return show(source,'source');
+  if (source) return show(source,'source',linked?.line);
   const file = files.has(path) ? path : files.keys().next().value;
   if (!file) return notice('No changes between the merge base and working tree.');
-  await show(file);
+  await show(file,'full',linked?.file === file ? linked.line : undefined);
   if (message) notice(message);
 }
 el('refresh').onclick = () => refresh();
+engine.onchange = () => refresh();
 refresh();

@@ -12,7 +12,12 @@ use `git add -N <file>` to include a new file without staging its contents.
 Click **Refresh** after editing. A stale click cannot review new edits.
 Committing the same content keeps marks without changing the staging area.
 
-### Try structural alignment (experimental)
+### Switch between a walkthrough and a final text review
+
+Choose **Difftastic** in the header for structural grouping, then **Git**
+to inspect every textual change, including indentation. Switching recomputes
+the diff and Tracker counts for this tab without changing the review checkpoint.
+Both views show the full branch comparison, including reviewed files.
 
 From `review-view` with dependencies installed, run
 `REVIEW_RUNES_DIFF=difftastic node server.js /path/to/checkout main`.
@@ -27,8 +32,8 @@ whitespace. Git handles missing alignments,
 file creation, deletion and mode changes. If one partial diff groups lines
 differently, the viewer reconstructs its marks from the other comparison
 and checks the result against Git. Only when neither alignment works is
-review limited to the whole file. Restart without the variable
-for ordinary Git alignment; both modes share the same review state.
+review limited to the whole file. The environment variable sets the initial
+choice; without it the viewer starts in Git mode.
 
 To generate a patch alone, run `python3 /path/to/review-staging/difft-patch.py BASE HEAD`
 from the target repository root. No Git configuration changes are needed.
