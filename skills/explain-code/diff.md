@@ -29,8 +29,9 @@ digraph {
 }
 ```
 
-Use real working-tree lines. If the old statement is gone, leave it unlinked
-rather than pointing to unrelated current code. Use tests as evidence for an
+Link removed statements with `side="old"` and the line number from the
+minus side of the diff. Use working-tree lines for current statements.
+Use tests as evidence for an
 outcome, not as the next production step.
 
 **Reader question:** What would the reader get in each version, and why?

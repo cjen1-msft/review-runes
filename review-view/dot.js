@@ -62,9 +62,9 @@ function render(viz,{dot,width,folded}) {
     names.set(n,id);
     let label = wrap(node.label === '\\N' ? node.name : node.label,columns);
     if (node.file) {
-      const {file,line='1',open='review'} = node;
-      links[id] = {file,line,open};
-      label = `${file.split('/').pop()}:${line}\\n${label}`;
+      const {file,line='1',open='review',side='new'} = node;
+      links[id] = {file,line,open,side};
+      label = `${file.split('/').pop()}:${side === 'old' ? '-' : ''}${line}\\n${label}`;
     }
     (owners.get(n) ?? graph.nodes).push({name:id,attributes:{id,label,...colours(node)}});
   }

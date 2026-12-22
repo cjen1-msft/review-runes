@@ -23,6 +23,7 @@ digraph {
 ```
 
 Clicks open the diff at a repo-relative file and one-based working-tree line.
+For a deletion, use its merge-base line: `before [file="src/a.cpp" line=12 side="old"]`.
 Add `open="source"` for unchanged files.
 
 For a narrow sidebar, `a -> b [style=invis]` places `b` below `a`

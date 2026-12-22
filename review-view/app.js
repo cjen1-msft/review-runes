@@ -107,8 +107,10 @@ window.addEventListener('message',({source,data}) => {
   if (!data || !Object.hasOwn(data,'target')) return;
   const target = data.target;
   if (!target || !['source','review'].includes(target.open) || !Number.isSafeInteger(target.line) ||
-      target.line < 1 || typeof target.file !== 'string') return notice('Invalid diagram link.',true);
-  show(target.file,target.open === 'source' ? 'source' : 'full',target.line);
+      target.line < 1 || typeof target.file !== 'string' || !['old','new'].includes(target.side) ||
+      (target.side === 'old' && target.open === 'source')) return notice('Invalid diagram link.',true);
+  show(target.file,target.open === 'source' ? 'source' : 'full',target.line,
+    target.side === 'old' ? 'deletions' : 'additions');
 });
 
 function syncCheck(input) {
@@ -234,7 +236,7 @@ function decorate({element,item,instance}) {
   for (const cell of root.querySelectorAll('[data-column-number],[data-line]')) {
     const target = cell.dataset.columnNumber ?? cell.dataset.line;
     const side = cell.dataset.lineType === 'change-deletion' ? 'deletions' : 'additions';
-    cell.toggleAttribute('data-linked',anchor?.file === item.id && anchor.line === Number(target) && side === 'additions');
+    cell.toggleAttribute('data-linked',anchor?.file === item.id && anchor.line === Number(target) && side === anchor.side);
     if (!cell.hasAttribute('data-column-number')) continue;
     const n = Number(cell.dataset.columnNumber);
     const type = cell.dataset.lineType;
@@ -410,7 +412,8 @@ function syncLinked(code, line) {
     for (const cell of root.querySelectorAll('[data-linked]')) cell.removeAttribute('data-linked');
     if (line) {
       for (const cell of root.querySelectorAll(`[data-line="${line}"],[data-column-number="${line}"]`)) {
-        if (cell.dataset.lineType !== 'change-deletion') cell.setAttribute('data-linked','');
+        if ((cell.dataset.lineType === 'change-deletion') === (anchor.side === 'deletions'))
+          cell.setAttribute('data-linked','');
       }
     }
   }
@@ -427,8 +430,8 @@ function itemFor(id,patch) {
   return {id,type:'diff',fileDiff};
 }
 
-function lineTarget({file,line,view}) {
-  return {type:'line',id:file,lineNumber:line,side:view === 'full' ? 'additions' : undefined,align:'center'};
+function lineTarget({file,line,view,side}) {
+  return {type:'line',id:file,lineNumber:line,side:view === 'full' ? side : undefined,align:'center'};
 }
 
 function placement(code,target,selected=false) {
@@ -448,7 +451,7 @@ function navigationTarget(next,mounted) {
   const code = current();
   const target = lineTarget(next);
   if (mounted) {
-    const selected = anchor?.line === next.line;
+    const selected = anchor?.line === next.line && anchor.side === next.side;
     const y = placement(code,target,selected)?.y;
     if (y === null) {
       breadcrumbs.jump(anchor,next);
@@ -470,18 +473,23 @@ function initialTarget(file,first) {
   return {type:'line',id:file,lineNumber,side,align:'center'};
 }
 
-async function show(file,view='full',line) {
+async function show(file,view='full',line,side='additions') {
   if (busy) return;
   pending?.abort();
   const controller = pending = new AbortController();
   const {signal} = controller;
   diffPanel.api.setActive();
   notice();
+  if (side === 'deletions' && !files.get(file)?.blocks.some(
+    ({oldIndex,deletions})=>line > oldIndex && line <= oldIndex+deletions)) {
+    await show(file);
+    return notice(`No deletion at ${file}:${line} in this diff.`,true);
+  }
   const mounted = current() === (view === 'full' ? branch : detail) && current().getItem(file);
-  const next = line ? {file,line,view} : undefined;
+  const next = line ? {file,line,view,side} : undefined;
   if (mounted && line) {
     const length = mounted.fileDiff?.additionLines.length ?? mounted.file.contents.split(/(?<=\n)/).length;
-    if (line > length) return notice(`No line ${line} in ${file}.`,true);
+    if (side === 'additions' && line > length) return notice(`No line ${line} in ${file}.`,true);
     const code = current();
     code.clearSelectedLines();
     const target = navigationTarget(next,true);
@@ -496,7 +504,7 @@ async function show(file,view='full',line) {
   sourceSpans = undefined;
   if (view === 'full' && mountedPanes.has(file)) {
     const entry = mountedPanes.touch(file);
-    if (line && entry.item.fileDiff && line > entry.item.fileDiff.additionLines.length)
+    if (side === 'additions' && line && entry.item.fileDiff && line > entry.item.fileDiff.additionLines.length)
       return notice(`No line ${line} in ${file}.`,true);
     setPath(file);
     el('detail').hidden = true;
@@ -557,7 +565,7 @@ async function show(file,view='full',line) {
         if (fnSpans) files.get(file).fnSpans = fnSpans;
       }
     }
-    if (line && item.fileDiff && line > item.fileDiff.additionLines.length)
+    if (side === 'additions' && line && item.fileDiff && line > item.fileDiff.additionLines.length)
       throw Error(`No line ${line} in ${file}.`);
     const changes = item.fileDiff ? blocks(item.fileDiff) : [];
     const target = destination ?? initialTarget(file,changes[0]);
@@ -684,7 +692,8 @@ async function refresh(message) {
   if (source) return show(source,'source',linked?.line);
   const file = files.has(path) ? path : files.keys().next().value;
   if (!file) return notice('No changes between the merge base and working tree.');
-  await show(file,'full',linked?.file === file ? linked.line : undefined);
+  if (linked?.file === file) await show(file,'full',linked.line,linked.side);
+  else await show(file);
   if (message) notice(message);
 }
 el('refresh').onclick = () => refresh();

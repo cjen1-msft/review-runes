@@ -96,7 +96,7 @@ async function check() {
     write('.vscode/semantic-views/Zloop.dot',`digraph {
       subgraph cluster_old {
         label="Before"; color="#cc3344"
-        a [label="Old A" file="${file}" line=2]
+        a [label="Old A" file="${file}" line=11 side=old]
         a -> stop [style=invis]
       }
       subgraph cluster_new {
@@ -211,7 +211,10 @@ async function check() {
     assert.deepEqual(await paint(pause.locator('path')),['rgb(34, 51, 68)','rgb(18, 119, 68)']);
     assert.equal((await paint(pause.locator('text').first()))[0],'rgb(255, 255, 255)');
     await map.getByText('Old A').click();
-    await sample.locator('[data-linked][data-line="2"]').waitFor();
+    await sample.locator('[data-linked][data-line="11"][data-line-type="change-deletion"]').waitFor();
+    assert.equal(await gutter(11,'deletion').getAttribute('data-linked'),'');
+    assert.equal(await row(11).getAttribute('data-linked'),null);
+    assert.equal(marks(),original.join(''));
     assert.equal(await map.locator('[aria-current]').count(),1);
     await map.locator('select').selectOption({label:'Walk'});
     assert.equal(await page.locator('#code diffs-container').count(),1);

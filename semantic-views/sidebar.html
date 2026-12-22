@@ -114,10 +114,11 @@ function display(result) {
   }
   svg.querySelectorAll('[data-file]').forEach((node,i) => {
     const key = result.links ? node.id : i;
-    const target = {file:node.dataset.file,line:Number(node.dataset.line ?? 1),
-      open:node.closest('[data-open]')?.dataset.open ?? 'source'};
+    const side = node.dataset.side ?? 'new';
+    const target = {file:node.dataset.file,line:Number(node.dataset.line ?? 1),side,
+      open:node.closest('[data-open]')?.dataset.open ?? (side === 'old' ? 'review' : 'source')};
     const title = document.createElementNS(ns,'title');
-    title.textContent = `${target.open} · ${target.file}:${target.line}`;
+    title.textContent = `${side === 'old' ? 'deleted' : target.open} · ${target.file}:${target.line}`;
     node.prepend(title);
     node.setAttribute('tabindex','0');
     node.setAttribute('role','link');

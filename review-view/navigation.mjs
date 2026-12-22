@@ -11,7 +11,7 @@ export function jumpPosition({height,top,rowHeight,inset,selected}) {
 
 export function createBreadcrumbs(limit=16) {
   const positions = new Map();
-  const key = ({view,file,line}) => `${view}:${line}:${file}`;
+  const key = ({view,file,line,side}) => `${view}:${side}:${line}:${file}`;
   return {
     jump(previous,next,position) {
       const destination = key(next);
