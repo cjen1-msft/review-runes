@@ -19,6 +19,31 @@ export function blocks(diff) {
   return result;
 }
 
+// Read the same boundaries from one file's unified patch, with any context.
+export function patchBlocks(patch) {
+  const result = [];
+  let oldIndex, newIndex, block;
+  for (const line of patch.split('\n')) {
+    const hunk = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+    if (hunk) {
+      const [,a,n='1',b,m='1'] = hunk;
+      oldIndex = +a-(+n ? 1 : 0);
+      newIndex = +b-(+m ? 1 : 0);
+      block = undefined;
+    } else if (oldIndex === undefined) continue;
+    else if (line[0] === ' ') {
+      oldIndex++;
+      newIndex++;
+      block = undefined;
+    } else if (line[0] === '-' || line[0] === '+') {
+      if (!block) result.push(block = {oldIndex,newIndex,deletions:0,additions:0});
+      if (line[0] === '-') oldIndex++, block.deletions++;
+      else newIndex++, block.additions++;
+    }
+  }
+  return result;
+}
+
 // If one comparison re-aligned repeated text, use the other as the anchor.
 // A checkpoint consists of retained base rows followed by accepted HEAD rows
 // within each displayed change. Never cross a context boundary.
@@ -123,6 +148,85 @@ export function project(full,partial) {
     if (removed !== block.deletions || added !== block.additions) return;
   }
   if (index === display.length) return display;
+}
+
+// Display parts for a file. Without partial marks, it is wholly one mode.
+export function partsFor(full,partial,reviewed) {
+  if (partial) return project(full,partial);
+  return full.map(block=>({...block,block,mode:reviewed ? 'reviewed' : 'remaining',edit:reviewed ? {
+    oldIndex:block.newIndex,newIndex:block.oldIndex,deletions:block.additions,additions:block.deletions
+  } : block}));
+}
+
+// Which displayed rows of each block are reviewed, after flipping the ranges
+// selected in one mode. Ranges use that mode's checkpoint edit coordinates.
+export function rowsFor(full,parts,mode,ranges = {}) {
+  const rows = new Map(full.map(block=>[block,{deletions:[],additions:[]}]));
+  for (const {block,edit,mode:current,...part} of parts) {
+    const reviewed = current === 'reviewed';
+    for (const [side,index] of [['deletions','oldIndex'],['additions','newIndex']]) {
+      const old = (side === 'deletions') !== reviewed;
+      const range = current === mode && ranges[old ? 'deletions' : 'additions'];
+      const start = edit[old ? 'oldIndex' : 'newIndex'];
+      for (let i=0; i<part[side]; i++) {
+        const line = start+i+1;
+        const selected = range && line >= range.first && line <= range.last;
+        rows.get(block)[side][part[index]-block[index]+i] = selected ? !reviewed : reviewed;
+      }
+    }
+  }
+  return full.map(block=>rows.get(block));
+}
+
+// Express row marks as edits from the checkpoint to HEAD and to the base.
+export function editsFor(full,rows) {
+  const partial = {remaining:[],reviewed:[]};
+  let offset = 0;
+  full.forEach((block,i)=>{
+    const {deletions,additions} = rows[i];
+    const retained = deletions.filter(done=>!done).length;
+    const accepted = additions.filter(Boolean).length;
+    const start = block.oldIndex+offset;
+    const gaps = (edits,index,newIndex,present,before,after)=>{
+      let edit = {oldIndex:index,newIndex,deletions:before,additions:0};
+      index += before;
+      const push = ()=>{if (edit.deletions || edit.additions) edits.push(edit)};
+      present.forEach((kept,row)=>{
+        if (!kept) return edit.additions++;
+        push();
+        edit = {oldIndex:++index,newIndex:newIndex+row+1,deletions:0,additions:0};
+      });
+      edit.deletions += after;
+      push();
+    };
+    gaps(partial.remaining,start,block.newIndex,additions,retained,0);
+    gaps(partial.reviewed,start,block.oldIndex,deletions.map(done=>!done),0,accepted);
+    offset += accepted-(block.deletions-retained);
+  });
+  return partial;
+}
+
+// Build the checkpoint: context from one side, then retained base rows and
+// accepted HEAD rows. Undefined if a missing final newline would join rows.
+export function checkpointText(full,rows,base,head,mode) {
+  const lines = text=>text.split(/(?<=\n)/);
+  const before = lines(base), after = lines(head);
+  const result = [];
+  let oldIndex = 0, newIndex = 0;
+  const context = (oldEnd,newEnd)=>{
+    for (const line of mode === 'remaining' ? after.slice(newIndex,newEnd) : before.slice(oldIndex,oldEnd))
+      result.push(line);
+  };
+  full.forEach((block,i)=>{
+    context(block.oldIndex,block.newIndex);
+    rows[i].deletions.forEach((done,row)=>{if (!done) result.push(before[block.oldIndex+row])});
+    rows[i].additions.forEach((done,row)=>{if (done) result.push(after[block.newIndex+row])});
+    oldIndex = block.oldIndex+block.deletions;
+    newIndex = block.newIndex+block.additions;
+  });
+  context();
+  const text = result.filter(Boolean);
+  if (text.slice(0,-1).every(line=>line.endsWith('\n'))) return text.join('');
 }
 
 // In unified order, each change has deletion rows followed by addition rows.

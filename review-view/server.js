@@ -5,7 +5,7 @@ const path = require('node:path');
 const {build} = require('esbuild');
 const {review} = require('../review-staging/review');
 const {extractFunctions} = require('./functions');
-const {project,reconcile} = require('./changes.mjs');
+const {project,reconcile,patchBlocks,partsFor,rowsFor,editsFor,checkpointText} = require('./changes.mjs');
 
 function diagrams(cwd) {
   const dir = path.join(cwd,'.vscode','semantic-views');
@@ -26,12 +26,70 @@ const snapshot = r => ({
   head:r.tip, ref:r.ref, engine:r.engine, remaining:r.files(r.head), reviewed:r.files(r.base)
 });
 
+// Marks move within a fixed base -> HEAD diff. Keep the latest one per file so
+// that a mark never has to run a structural diff again.
+const comparisons = new Map();
+function comparison(r,file,full) {
+  const key = `${r.engine}\0${file}`;
+  let entry = comparisons.get(key);
+  if (entry?.base !== r.base || entry.head !== r.head) {
+    entry = {base:r.base,head:r.head,full:full ?? r.changes(file,r.head,r.base)};
+    comparisons.set(key,entry);
+  }
+  return entry;
+}
+
+function fullPatch(r) {
+  const patch = r.fullPatch();
+  const patches = patch ? patch.split(/(?=^diff --git )/m) : [];
+  const files = [...r.allowed];
+  if (patches.length === files.length)
+    files.forEach((file,i)=>comparison(r,file,patchBlocks(patches[i])));
+  return patch;
+}
+
 function progress(r,state,file) {
   if (!state.remaining.includes(file) || !state.reviewed.includes(file)) return null;
-  const partial = {remaining:r.changes(file,r.head),reviewed:r.changes(file,r.base)};
-  const full = r.changes(file,r.head,r.base);
-  if (project(full,partial)) return partial;
-  return reconcile(full,partial,r.text(file,r.base),r.text(file,r.head),r.text(file)) ?? partial;
+  const entry = comparison(r,file);
+  const saved = r.text(file);
+  if (entry.saved !== saved) {
+    const partial = {remaining:r.changes(file,r.head),reviewed:r.changes(file,r.base)};
+    entry.partial = project(entry.full,partial) ? partial :
+      reconcile(entry.full,partial,r.text(file,r.base),r.text(file,r.head),saved) ?? partial;
+    entry.saved = saved;
+  }
+  return entry.partial;
+}
+
+function select(r,file,mode,ranges) {
+  const rev = mode === 'remaining' ? r.head : r.base;
+  const partial = progress(r,snapshot(r),file);
+  const entry = comparison(r,file);
+  const {full} = entry;
+  const parts = partsFor(full,partial,mode === 'reviewed');
+  if (parts) {
+    entry.baseText ??= r.text(file,r.base);
+    entry.headText ??= r.text(file,r.head);
+    const render = rows=>checkpointText(full,rows,entry.baseText,entry.headText,mode);
+    const outline = text=>text?.replace(/^[ \t]+/gm,'');
+    const before = rowsFor(full,parts,mode);
+    const after = rowsFor(full,parts,mode,ranges);
+    const text = render(after);
+    const saved = partial ? entry.saved : mode === 'reviewed' ? entry.headText : entry.baseText;
+    // Only build on marks that reproduce the checkpoint, ignoring folded indentation.
+    if (text !== undefined && outline(render(before)) === outline(saved) &&
+        JSON.stringify(before) !== JSON.stringify(after)) {
+      r.set(file,rev,text);
+      return Object.assign(entry,{saved:text,partial:editsFor(full,after)});
+    }
+  }
+  let edits = partial?.[mode];
+  if (!partial && mode === 'reviewed') {
+    // The viewer reverses the displayed patch, not a fresh HEAD -> base diff.
+    edits = full.map(({oldIndex,newIndex,deletions,additions})=>
+      ({oldIndex:newIndex,newIndex:oldIndex,deletions:additions,additions:deletions}));
+  }
+  r.stageRanges(file,rev,ranges,{edits});
 }
 
 function mark(r, params) {
@@ -52,14 +110,7 @@ function mark(r, params) {
       ['additions','deletions'].includes(side) && Number.isSafeInteger(range?.first) &&
       range.first >= 1 && Number.isSafeInteger(range.last) && range.last >= range.first))
       throw Error('Invalid review selection.');
-    const partial = progress(r,snapshot(r),file);
-    let edits = partial?.[mode];
-    if (!partial && mode === 'reviewed') {
-      // The viewer reverses the displayed patch, not a fresh HEAD -> base diff.
-      edits = r.changes(file,r.head,r.base).map(({oldIndex,newIndex,deletions,additions})=>
-        ({oldIndex:newIndex,newIndex:oldIndex,deletions:additions,additions:deletions}));
-    }
-    return r.stageRanges(file,rev,ranges,{edits});
+    return select(r,file,mode,ranges);
   }
   const side = params.get('side');
   const first = Number(params.get('first'));
@@ -167,7 +218,7 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
       if (req.method === 'GET' && route === 'diff') {
         const state = snapshot(r);
         const partial = state.reviewed.filter(file => state.remaining.includes(file));
-        return send(200,{patch:r.fullPatch(),files:[...r.allowed],root:r.directory(''),
+        return send(200,{patch:fullPatch(r),files:[...r.allowed],root:r.directory(''),
           progress:partial.map(file => [file,progress(r,state,file)])});
       }
       if (req.method === 'GET' && route === 'file') return send(200,await documentFor(r,searchParams));
