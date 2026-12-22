@@ -1,5 +1,5 @@
 import {CodeView,hydratePartialDiff,parsePatchFiles} from '@pierre/diffs';
-import {blocks,project,actionFor,selectionFor} from './changes.mjs';
+import {blocks,partsFor,rowsFor,editsFor,actionFor,selectionFor} from './changes.mjs';
 import {createMountedCache,estimateEntryBytes} from './cache.mjs';
 import {findEnclosingFunction} from './functions.mjs';
 import {createBreadcrumbs,jumpPosition} from './navigation.mjs';
@@ -13,7 +13,7 @@ engine.selectedIndex = -1;
 const map = document.querySelector('iframe');
 const parse = patch => parsePatchFiles(patch,{disableLineMatching:true,throwOnError:true}).flatMap(p=>p.files);
 const files = new Map();
-let state, maps, pending, anchor, busy = false;
+let state, etag, maps, pending, anchor, busy = false;
 const breadcrumbs = createBreadcrumbs();
 let activePane = el('code');
 let branch;
@@ -36,7 +36,14 @@ async function request(route,options={}) {
   return value;
 }
 
-const read = (route,signal) => request(route,{signal,headers:{'If-Match':state.etag}});
+// Saves change the ETag, so saves and reads that depend on it take turns.
+let tail = Promise.resolve();
+function serial(task) {
+  const result = tail.then(task);
+  tail = result.catch(()=>{});
+  return result;
+}
+const read = (route,signal) => serial(()=>request(route,{signal,headers:{'If-Match':etag}}));
 const context = (file,view,signal) => read(`file?${new URLSearchParams({file,mode:view})}&context`,signal);
 
 const panes = {diagrams:map,tracker:el('paths'),files:el('browser'),diff:document.querySelector('section')};
@@ -165,12 +172,7 @@ function updateList() {
 
 function progress(file,partial) {
   const entry = files.get(file);
-  const remaining = state.remaining.includes(file);
-  if (partial) entry.parts = project(entry.blocks,partial);
-  else entry.parts = entry.blocks.map(block=>remaining ? {...block,mode:'remaining'} : {
-    ...block,mode:'reviewed',edit:{oldIndex:block.newIndex,newIndex:block.oldIndex,
-      additions:block.deletions,deletions:block.additions}
-  });
+  entry.parts = partsFor(entry.blocks,partial,!state.remaining.includes(file));
 }
 
 function selected() {
@@ -525,9 +527,10 @@ async function show(file,view='full',line,side='additions') {
     anchor = next;
     entry.code.scrollTo(destination ?? initialTarget(file,entry.changes[0]));
     overview.show(entry.pane,entry.item,entry.changes,file);
-    if (entry.etag !== state.etag) {
+    const {parts} = files.get(file);
+    if (entry.parts !== parts) {
       repaint();
-      entry.etag = state.etag;
+      entry.parts = parts;
     } else {
       syncLinked(entry.code,line);
       updateActions();
@@ -585,7 +588,7 @@ async function show(file,view='full',line,side='additions') {
       activatePane(pane,fileCode,true);
       fileCode.setItems([item]);
       fileCode.scrollTo(target);
-      const entry = {pane,code:fileCode,item,changes,fnSpans,etag:state.etag};
+      const entry = {pane,code:fileCode,item,changes,fnSpans,parts:files.get(file).parts};
       mountedPanes.set(file,entry,estimateEntryBytes(item),file);
       if (!fnSpans) {
         read(`functions?${new URLSearchParams({file,mode:'full'})}`,signal).then(spans => {
@@ -633,33 +636,78 @@ function lock(locked) {
   updateActions();
 }
 
-async function mark(file,action) {
+function paintMarks() {
+  updateList();
+  repaint();
+  const mounted = mountedPanes.get(path);
+  if (mounted?.pane === activePane) mounted.parts = files.get(path).parts;
+}
+
+// Apply a mark locally exactly as the server will. Returns the partial marks.
+function applyMark(file,{mode,scope,ranges}) {
+  const remaining = new Set(state.remaining), reviewed = new Set(state.reviewed);
+  const accept = mode === 'remaining';
+  const paths = scope !== 'folder' ? [file] : (accept ? state.remaining :
+    state.reviewed.filter(path=>!remaining.has(path))).filter(path=>path.startsWith(file+'/'));
+  let partial = null;
+  if (scope === 'selection') {
+    const {blocks,parts} = files.get(file);
+    partial = editsFor(blocks,rowsFor(blocks,parts,mode,JSON.parse(ranges)));
+    if (!partial.remaining.length || !partial.reviewed.length) partial = null;
+  }
+  for (const path of paths) {
+    if (partial || !accept) remaining.add(path); else remaining.delete(path);
+    if (partial || accept) reviewed.add(path); else reviewed.delete(path);
+  }
+  const ordered = set=>[...files.keys()].filter(path=>set.has(path));
+  state = {...state,remaining:ordered(remaining),reviewed:ordered(reviewed)};
+  for (const path of paths) progress(path,partial);
+  return partial;
+}
+
+const saves = [];
+function mark(file,action) {
   if (busy) return;
-  pending?.abort();
-  lock(true);
   notice();
+  const before = {state,parts:new Map(Array.from(files,([path,{parts}])=>[path,parts]))};
+  const partial = applyMark(file,action);
+  const save = {file,action,before,expected:marksOf(state,partial)};
+  saves.push(save);
+  current().clearSelectedLines();
+  paintMarks();
+  serial(()=>persist(save));
+}
+
+const marksOf = ({remaining,reviewed},progress)=>JSON.stringify([remaining,reviewed,progress]);
+
+async function persist(save) {
+  // An earlier failure has already withdrawn this mark.
+  if (!saves.includes(save)) return;
+  const {file,action} = save;
   let problem;
   try {
-    state = await request(`review?${new URLSearchParams({file,...action})}`,
-      {method:'PUT',headers:{'If-Match':state.etag}});
-    if (action.scope === 'folder') {
-      for (const path of files.keys()) {
-        if (path.startsWith(file+'/') && !(state.remaining.includes(path) && state.reviewed.includes(path)))
-          progress(path,null);
-      }
-    } else progress(file,state.progress);
-    updateList();
-    current().clearSelectedLines();
+    const saved = await request(`review?${new URLSearchParams({file,...action})}`,
+      {method:'PUT',headers:{'If-Match':etag}});
+    etag = saved.etag;
+    if (marksOf(saved,saved.progress) === save.expected) return void saves.shift();
+    // Git saw it differently, such as retained and accepted rows with equal text.
+    if (saves.length === 1 && action.scope !== 'folder') {
+      saves.shift();
+      state = saved;
+      progress(file,saved.progress);
+      return paintMarks();
+    }
+    problem = 'Saved marks differ from those shown. Reloaded the saved state.';
   } catch (error) {
-    if (error.status === 400) return notice(error.message,true);
     problem = error.status === 412 ? 'Review changed. Refreshed without applying your selection.'
       : `${error.message} Reloaded the saved state without retrying.`;
-  } finally {
-    lock(false);
   }
-  if (problem) return refresh(problem);
-  repaint();
-  if (mountedPanes.get(file)?.pane === activePane) mountedPanes.get(file).etag = state.etag;
+  // Later marks build on this one. Withdraw them all, even if the reload fails.
+  saves.length = 0;
+  state = save.before.state;
+  for (const [path,parts] of save.before.parts) files.get(path).parts = parts;
+  paintMarks();
+  refresh(problem);
 }
 
 async function refresh(message) {
@@ -670,6 +718,7 @@ async function refresh(message) {
   lock(true);
   notice('Refreshing...');
   try {
+    await tail;
     const [snapshot,views] = await Promise.all([request('review'),request('diagrams')]);
     engine.value = snapshot.engine;
     const data = await request('diff',{headers:{'If-Match':snapshot.etag}});
@@ -677,6 +726,7 @@ async function refresh(message) {
     if (patches.length !== data.files.length) throw Error('The Git file list and patch disagree.');
     const items = data.files.map((id,i)=>itemFor(id,patches[i]));
     state = snapshot;
+    etag = snapshot.etag;
     el('revision').textContent = `${state.ref} ... Working tree (${state.head.slice(0,8)})`;
     maps = views;
     if (!map.hasAttribute('src')) map.src = 'map';

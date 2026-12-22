@@ -338,6 +338,62 @@ async function check() {
     await save(sample.locator('.gutter[aria-label="Reopen line"]'));
     assert.equal(marks(),original.join(''));
 
+    // Marks show before the save returns, and quick clicks save in order.
+    const held = [];
+    let release;
+    const gate = new Promise(resolve=>{release = resolve});
+    await page.route('**/review?*',async route=>{
+      held.push(route.request());
+      await gate;
+      await route.continue();
+    });
+    const done = ()=>sample.locator('[data-column-number][data-done]').evaluateAll(
+      cells=>cells.map(c=>Number(c.dataset.columnNumber)));
+    await gutter(2,'addition').click({position:{x:30,y:8}});
+    await page.locator('#lines').click();
+    await gutter(4,'addition').click({position:{x:30,y:8}});
+    await page.locator('#lines').click();
+    assert.deepEqual(await done(),[2,4]);
+    assert.ok(await tick(file).evaluate(e=>e.indeterminate));
+    assert.equal(marks(),original.join(''));
+    assert.equal(held.length,1);
+    const second = page.waitForResponse(r=>r.request().method()==='PUT' && r.request() !== held[0]);
+    release();
+    assert.equal((await second).status(),200);
+    await page.unroute('**/review?*');
+    assert.equal(marks(),[original[0],added[0],added[2],...original.slice(1)].join(''));
+    assert.deepEqual(await done(),[2,4]);
+
+    // A failed save withdraws it and the marks queued behind it, even if reloading fails.
+    const saved = marks();
+    let puts = 0;
+    await page.route('**/review*',async route=>{
+      if (route.request().method() === 'PUT') {
+        puts++;
+        await new Promise(resolve=>setTimeout(resolve,300));
+      }
+      await route.abort();
+    });
+    await gutter(3,'addition').click({position:{x:30,y:8}});
+    await page.locator('#lines').click();
+    await gutter(2,'addition').click({position:{x:30,y:8}});
+    await page.locator('#lines').click();
+    assert.deepEqual(await done(),[3,4]);
+    await page.locator('#status[data-error]').waitFor();
+    assert.deepEqual(await done(),[2,4]);
+    assert.equal(puts,1);
+    assert.equal(marks(),saved);
+    await page.unroute('**/review*');
+    await page.locator('#refresh').click();
+    await page.locator('#refresh:enabled').waitFor();
+    await gutter(2,'addition').waitFor();
+    assert.deepEqual(await done(),[2,4]);
+    for (const n of [2,4]) {
+      await gutter(n,'addition').click({position:{x:30,y:8}});
+      await save(page.locator('#lines'));
+    }
+    assert.equal(marks(),original.join(''));
+
     const drag = async (start,end) => {
       const from = await start.boundingBox();
       const to = await end.boundingBox();

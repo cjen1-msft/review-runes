@@ -50,22 +50,24 @@ async function benchmark() {
       if (scope === 'line') await code.locator(`[data-line="${line}"][data-line-type="change-addition"]`).hover();
       const button = scope === 'file' ? code.locator('.check') :
         code.locator(`.gutter[aria-label="${review ? 'Review' : 'Reopen'} line"]`);
-      // Exclude Playwright actionability waits. The viewer unlocks after the PUT
-      // and repaints synchronously; allow a frame to present the updated marks.
-      await page.evaluate(()=>{
+      // Exclude Playwright actionability waits. Marks change before the save;
+      // allow a frame to present them.
+      await page.evaluate(line=>{
         performance.clearResourceTimings();
         window.elapsed = null;
+        const root = document.querySelector('#code diffs-container').shadowRoot;
+        const cell = ()=>root.querySelector(
+          `[data-column-number="${line}"][data-line-type="change-addition"]`).hasAttribute('data-done');
+        const before = cell();
         window.addEventListener('click',()=>{
           const start = performance.now();
-          const refresh = document.querySelector('#refresh');
-          const observer = new MutationObserver(()=>{
-            if (refresh.disabled) return;
-            observer.disconnect();
-            requestAnimationFrame(()=>requestAnimationFrame(()=>{window.elapsed = performance.now()-start}));
+          const frame = ()=>requestAnimationFrame(()=>{
+            if (cell() === before) return frame();
+            requestAnimationFrame(()=>{window.elapsed = performance.now()-start});
           });
-          observer.observe(refresh,{attributes:true,attributeFilter:['disabled']});
+          frame();
         },{once:true,capture:true});
-      });
+      },line);
       const [response] = await Promise.all([
         page.waitForResponse(r=>r.request().method()==='PUT'),button.click()
       ]);
