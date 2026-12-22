@@ -42,6 +42,11 @@ For the Git and browser checks, run `npm test` in `review-view` after
 `npx playwright install chromium` or with `CHROMIUM_PATH` set to a local
 Chromium executable.
 
+From `review-view`, run `REVIEW_RUNES_DIFF=difftastic node benchmark-marks.js`
+with `difft` on PATH (or use `REVIEW_RUNES_DIFF=git`). It times five review
+and reopen cycles after warmup in a temporary checkout, reporting click-to-frame
+and PUT duration separately. Pass a positive run count to override five.
+
 ## VS Code
 
 Open a Git worktree root as the first folder in a trusted workspace.
