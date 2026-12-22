@@ -59,6 +59,17 @@ test('reviews with the same content keep their own marks',async t=>{
   assert.deepEqual((await call('diff',topic.etag)).progress,[['a',topic.progress]]);
 });
 
+test('a refreshed diff replaces the cached one when Git aligns it differently',async t=>{
+  const {git,call,select,saved} = await setup(t,'u\nx\nx\nx\n','x\nx\nx\nu\n');
+  const {etag} = await call('review');
+  git('config','diff.algorithm','myers');
+  await call('diff',etag);
+  git('config','diff.algorithm','patience');
+  await call('diff',etag);
+  assert.equal((await select(etag,null,{additions:{first:1,last:4}})).status,200);
+  assert.equal(saved(),'x\nx\nx\nu\nx\nx\nx\n');
+});
+
 test('reject a selection that would join rows without a final newline',async t=>{
   const {call,select} = await setup(t,'old','new');
   const {etag} = await call('review');

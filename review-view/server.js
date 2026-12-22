@@ -32,7 +32,9 @@ const comparisons = new Map();
 function comparison(r,file,full) {
   const key = `${r.id}\0${r.engine}\0${file}`;
   let entry = comparisons.get(key);
-  if (entry?.base !== r.base || entry.head !== r.head) {
+  // Git configuration can also change the diff that was just sent to the page.
+  if (entry?.base !== r.base || entry.head !== r.head ||
+      (full && JSON.stringify(full) !== JSON.stringify(entry.full))) {
     entry = {base:r.base,head:r.head,full:full ?? r.changes(file,r.head,r.base)};
     comparisons.set(key,entry);
   }
