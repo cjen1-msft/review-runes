@@ -286,6 +286,8 @@ function viewer(target, isDetail = false) {
       if (phase !== 'unmount') {
         decorate({element,instance,item:ctx.item});
         if (isDetail || container === activePane) scheduleSticky();
+        // A late render adds fresh controls to a pane that is already in the background.
+        else setPaneInteractive(container,false);
       }
     },
     unsafeCSS:`[data-column-number]{min-width:calc(5ch + 24px)}

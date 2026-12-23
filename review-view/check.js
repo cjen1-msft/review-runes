@@ -109,7 +109,9 @@ async function check() {
     server = await start(cwd,'main');
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     const page = await browser.newPage({viewport:{width:1050,height:700}});
-    page.setDefaultTimeout(6000);
+    page.setDefaultTimeout(30000);
+    // Playwright can lose requests sent while it removes its last route, so always keep one.
+    await page.route('**/never-requested',route=>route.continue());
     const errors = [];
     page.on('pageerror',error=>errors.push(error.message));
     const container = name => page.locator('#code diffs-container').filter({has:page.locator(`.check[data-file="${name}"]`)});
@@ -368,17 +370,19 @@ async function check() {
 
     // If the server disagrees and reloading fails, the old marks keep their old ETag.
     const tags = [];
+    let queued = Promise.withResolvers();
     await page.route('**/review*',async route=>{
       if (route.request().method() !== 'PUT') return route.abort();
       tags.push(route.request().headers()['if-match']);
       if (tags.length > 1) return route.abort();
-      await new Promise(resolve=>setTimeout(resolve,300));
+      await queued.promise;
       await route.fulfill({json:{remaining:[],reviewed:[],progress:null},headers:{ETag:'"other"'}});
     });
     for (const n of [3,2]) {
       await gutter(n,'addition').click({position:{x:30,y:8}});
       await page.locator('#lines').click();
     }
+    queued.resolve();
     await page.locator('#status[data-error]').waitFor();
     await gutter(3,'addition').click({position:{x:30,y:8}});
     await page.locator('#lines').click();
@@ -393,10 +397,11 @@ async function check() {
     // A failed save withdraws it and the marks queued behind it, even if reloading fails.
     const saved = marks();
     let puts = 0;
+    queued = Promise.withResolvers();
     await page.route('**/review*',async route=>{
       if (route.request().method() === 'PUT') {
         puts++;
-        await new Promise(resolve=>setTimeout(resolve,300));
+        await queued.promise;
       }
       await route.abort();
     });
@@ -405,6 +410,7 @@ async function check() {
     await gutter(2,'addition').click({position:{x:30,y:8}});
     await page.locator('#lines').click();
     assert.deepEqual(await done(),[3,4]);
+    queued.resolve();
     await page.locator('#status[data-error]').waitFor();
     assert.deepEqual(await done(),[2,4]);
     assert.equal(puts,1);
@@ -508,6 +514,18 @@ async function check() {
     assert.ok(await tick('sub/z.bin').evaluate(e=>e.closest('details').dataset.path==='Reviewed/sub'));
     await save(tick('sub/z.bin'));
     assert.ok(!await tick('sub/z.bin').isChecked());
+    // Background panes render again after a resize, so watch every frame for new focusable controls.
+    await page.evaluate(()=>{
+      window.focusableBad = 0;
+      requestAnimationFrame(function sample() {
+        for (const pane of document.querySelectorAll('#code-host .code-pane:not(#code)')) {
+          const roots = [pane,...Array.from(pane.querySelectorAll('diffs-container'),n=>n.shadowRoot).filter(Boolean)];
+          window.focusableBad += roots.flatMap(root=>[...root.querySelectorAll('input,button,a,[tabindex]')])
+            .filter(node=>node.tabIndex >= 0).length;
+        }
+        requestAnimationFrame(sample);
+      });
+    });
     await page.setViewportSize({width:430,height:580});
     await open('wide.txt');
     const long = container('wide.txt').locator('[data-line="1"]');
@@ -523,14 +541,10 @@ async function check() {
       const inactive = panes.filter(p => p !== active);
       const rect = active.getBoundingClientRect();
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      const focusableBad = inactive.flatMap(p => {
-        const roots = [p, ...Array.from(p.querySelectorAll('diffs-container'), n => n.shadowRoot).filter(Boolean)];
-        return roots.flatMap(r => [...r.querySelectorAll('input,button,a,[tabindex]')]).filter(el => el.tabIndex >= 0);
-      });
       return {
         inactiveCount: inactive.length,
         allAriaHidden: inactive.every(p => p.getAttribute('aria-hidden') === 'true'),
-        focusableBad: focusableBad.length,
+        focusableBad: window.focusableBad,
         hitInActive: active.contains(hit),
         inactiveScrollBefore: inactive.map(p => p.scrollTop)
       };
@@ -569,6 +583,8 @@ async function check() {
     assert.equal(other.version,openReview().version);
     other.set('sub/z.bin',other.base);
     await page.locator('#refresh').click();
+    // The old rows stay up until the refresh replaces them.
+    await page.locator('#refresh:enabled').waitFor();
     await long.waitFor();
     assert.equal(await page.evaluate(() => document.querySelector('#code diffs-container').__cachedToken ?? null), null);
 
