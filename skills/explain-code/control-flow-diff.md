@@ -47,13 +47,13 @@ digraph {
   before [label="BEFORE"]
   subgraph cluster_b1 {
     label="save_upload"
-    b_open [label="Upload open?\nIf not, return false\n(old line 10)" file="src/upload.py" line=10]
-    b_read [label="Read the body\n(old line 12)" file="src/upload.py" line=15]
+    b_open [label="Upload open?\nIf not, return false" file="src/upload.py" line=10]
+    b_read [label="Read the body" file="src/upload.py" line=15]
   }
   subgraph cluster_b2 {
     label="store_file"
     b_quota [label="Over quota?\nIf so, return false" file="src/upload.py" line=31 side="old" color="#8a5a0a" fillcolor="#8a5a0a" fontcolor="white"]
-    b_write [label="Write the file\n(old line 33)" file="src/upload.py" line=34]
+    b_write [label="Write the file" file="src/upload.py" line=34]
   }
   now [label="NOW"]
   subgraph cluster_n1 {
@@ -83,9 +83,9 @@ digraph {
 ```
 
 **Links.** Go by the line, not the step. If the diff deletes or rewrites the
-Before line, link it with `side="old"`. Otherwise link to today's line and
-put the old number in the label. Old lines are read from the viewer's base,
-so open it on the commit you call Before.
+Before line, link it with `side="old"`. Otherwise link to today's line, with
+no old number in the label. Old lines are read from the viewer's base, so open
+it on the commit you call Before.
 
 **Layout.** Put each pair of matching steps in a `rank=same` group, as above,
 and leave everything else out. To move an unmatched step down, set `minlen=2`
