@@ -338,6 +338,27 @@ async function check() {
     await save(sample.locator('.gutter[aria-label="Reopen line"]'));
     assert.equal(marks(),original.join(''));
 
+    // A selection keeps its tick, but must not hide the tick on changes outside it.
+    const label = name=>sample.locator(`.gutter[aria-label="${name}"]:visible`);
+    await sample.locator('[data-column-number="8"][data-line-type^="context"]').click({position:{x:30,y:8}});
+    await sample.locator('[data-column-number="8"][data-selected-line]').waitFor();
+    assert.equal(await sample.locator('.gutter:visible').count(),0);
+    await row(2).hover();
+    await save(label('Review change (3 lines)'));
+    assert.deepEqual(marks(),[original[0],...added,...original.slice(1)].join(''));
+    await row(2).hover();
+    await save(label('Reopen change (3 lines)'));
+    await gutter(2,'addition').click({position:{x:30,y:8}});
+    await label('Review selection').waitFor();
+    await gutter(11,'deletion').hover();
+    await label('Review change (4 lines)').waitFor();
+    await row(2).hover();
+    await save(label('Review selection'));
+    assert.equal(marks(),[original[0],added[0],...original.slice(1)].join(''));
+    await row(2).hover();
+    await save(label('Reopen line'));
+    assert.equal(marks(),original.join(''));
+
     // Marks show before the save returns, and quick clicks save in order.
     const held = [];
     let release;

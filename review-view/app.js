@@ -218,10 +218,23 @@ function gutter(getLine,{item}) {
   return button;
 }
 
+// Pierre pins the tick to a selection. Move it to a change hovered outside one.
+let hovered;
+function hoverLine(line,{item,instance}) {
+  hovered = undefined;
+  if (current().getSelectedLines()?.id !== item.id || line.event.buttons ||
+      line.numberElement.hasAttribute('data-selected-line')) return;
+  const {lineNumber,annotationSide:side} = line;
+  if (!actionFor(parts(item.id),{start:lineNumber,end:lineNumber,side})) return;
+  hovered = {lineNumber,side};
+  instance.interactionManager.showUtilityOnLine(line);
+}
+
 function gutterAction(file,line) {
   if (busy) return;
   const selection = current().getSelectedLines();
-  if (selection?.id === file) {
+  const outside = hovered && hovered.lineNumber === line?.lineNumber && hovered.side === line.side;
+  if (selection?.id === file && !outside) {
     const action = selected();
     if (action) return {...action,scope:action.whole ? 'change' : 'lines'};
     return;
@@ -276,8 +289,12 @@ function viewer(target, isDetail = false) {
     parseDiffOptions:{disableLineMatching:true},
     renderHeaderPrefix:(_,ctx)=>checkbox(ctx.item.id),
     pointerEventsOnScroll:true,enableGutterUtility:true,renderGutterUtility:gutter,
-    onLineEnter:(_,ctx)=>queueMicrotask(()=>syncGutter(ctx)),
+    onLineEnter:(line,ctx)=>{
+      hoverLine(line,ctx);
+      queueMicrotask(()=>syncGutter(ctx));
+    },
     onSelectedLinesChange:selection=>{
+      hovered = undefined;
       if (selection) setPath(selection.id);
       updateActions();
       queueMicrotask(()=>code.getRenderedItems().forEach(syncGutter));
