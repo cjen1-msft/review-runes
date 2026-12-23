@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
+import {once} from 'node:events';
 import fs from 'node:fs';
 import test from 'node:test';
 import {patchBlocks} from './changes.mjs';
@@ -90,4 +91,26 @@ test('reject a selection that would join rows without a final newline',async t=>
   assert.equal((await select(etag,shown,row(1))).status,400);
   assert.equal((await call('review')).etag,etag);
   assert.equal((await select(etag,shown,{...row(1),deletions:{first:1,last:1}})).status,200);
+});
+
+test('restart at the previous URL, or on a new port when it is taken',async t=>{
+  const {git} = await setup(t,'a\n','b\n');
+  const cwd = git('rev-parse','--show-toplevel').trim();
+  const run = async previous=>{
+    const child = spawn(process.execPath,[new URL('server.js',import.meta.url).pathname,cwd,'main',previous]);
+    t.after(()=>child.kill());
+    const [url] = await once(child.stdout.setEncoding('utf8'),'data');
+    return {url:url.trim(),stop:async ()=>{
+      child.kill();
+      await once(child,'exit');
+    }};
+  };
+  const first = await run('');
+  await first.stop();
+  const second = await run(first.url);
+  assert.equal(second.url,first.url);
+  assert.equal((await fetch(`${second.url}review`)).status,200);
+  const third = await run(first.url);
+  assert.notEqual(new URL(third.url).port,new URL(first.url).port);
+  assert.equal(new URL(third.url).pathname,new URL(first.url).pathname);
 });

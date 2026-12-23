@@ -239,16 +239,25 @@ async function start(cwd, base, {port = 0, prefix = `/${randomUUID()}/`} = {}) {
       return send(error.code === 'STALE_REVIEW' ? 412 : 400,{error:error.message});
     }
   });
-  await new Promise((resolve,reject) => {
+  const listen = port => new Promise((resolve,reject) => {
     server.once('error',reject);
-    server.listen(port,'127.0.0.1',resolve);
+    server.listen(port,'127.0.0.1',() => {
+      server.off('error',reject);
+      resolve();
+    });
+  });
+  await listen(port).catch(error => {
+    if (!port || error.code !== 'EADDRINUSE') throw error;
+    return listen(0);
   });
   return {url:`http://127.0.0.1:${server.address().port}${prefix}`, close:() => server.close()};
 }
 
 exports.start = start;
 if (require.main === module) {
-  start(process.argv[2] || process.cwd(),process.argv[3]).then(({url}) => {
+  const [cwd, base, previous] = process.argv.slice(2);
+  const {port,pathname:prefix} = previous ? new URL(previous) : {};
+  start(cwd || process.cwd(),base || undefined,{port:Number(port ?? 0),prefix}).then(({url}) => {
     process.stdout.write(`${url}\n`);
   }).catch(error => {
     process.stderr.write(`${error.message}\n`);

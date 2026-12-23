@@ -7,6 +7,10 @@ Run `bash <skill-dir>/open [base-ref]` in the checkout to start or reuse
 the viewer. Return the printed URL. Opening a diff does not require a
 diagram. Never mark changes reviewed.
 
+To load a newly deployed version, run `open --restart [base-ref]` with the same
+base ref, then reload the page. The URL stays the same unless another process
+has taken its port.
+
 The diff includes saved edits to tracked files. The header selector switches
 between Difftastic for structural explanations and Git for the full text diff.
 Both show the same review checkpoint. The Diagrams pane reads

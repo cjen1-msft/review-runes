@@ -3,6 +3,11 @@ set -euo pipefail
 umask 077
 root=$(git rev-parse --show-toplevel)
 src=$(dirname "$(realpath "$0")")/../..
+restart=
+if [[ ${1:-} == --restart ]]; then
+  restart=1
+  shift
+fi
 base=${1:-}
 if [[ -z $base && ! -f $root/.vscode/review.json ]]; then
   base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)
@@ -21,7 +26,7 @@ flock 9
 ready() {
   [[ -s $dir/url ]] && curl --noproxy '*' -fsS "$(head -1 "$dir/url")" >/dev/null
 }
-if tmux has-session -t "=$name" 2>/dev/null; then
+if [[ -z $restart ]] && tmux has-session -t "=$name" 2>/dev/null; then
   ready || { echo "Check $dir/log" >&2; exit 1; }
 else
   version=$(sha256sum review-view/package-lock.json | cut -c1-20)
@@ -38,16 +43,32 @@ else
       touch ../installed
     fi
   ) 8>"$runtime/lock"
+  previous=$(head -1 "$dir/url" 2>/dev/null || true)
+  if pid=$(tmux list-panes -t "=$name" -F '#{pane_pid}' 2>/dev/null); then
+    tmux kill-session -t "=$name"
+    # The port is free only once the old server exits.
+    for _ in {1..50}; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep .1
+    done
+  fi
   : > "$dir/url"
   # Expand the positional arguments in the tmux shell.
   # shellcheck disable=SC2016
   tmux new-session -d -s "$name" -c "$runtime/review-view" \
-    bash -c 'exec node server.js "$1" ${2:+"$2"} >"$3/url" 2>>"$3/log"' _ "$root" "$base" "$dir" 9>&-
+    bash -c 'exec node server.js "$1" "$2" "$4" >"$3/url" 2>>"$3/log"' _ "$root" "$base" "$dir" "$previous" 9>&-
   for _ in {1..100}; do
     ready && break
     tmux has-session -t "=$name" 2>/dev/null || break
     sleep .1
   done
-  ready || { tail "$dir/log" >&2; exit 1; }
+  if ! ready; then
+    printf '%s\n' "$previous" >"$dir/url"
+    tail "$dir/log" >&2
+    exit 1
+  fi
+  if [[ -n $previous && $previous != "$(head -1 "$dir/url")" ]]; then
+    echo "The previous port was taken, so the URL changed." >&2
+  fi
 fi
 head -1 "$dir/url"

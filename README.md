@@ -16,6 +16,8 @@ without moving them out of this checkout. `/explain-code origin/main` creates
 a guided walkthrough; `/explain-code-view origin/main`
 just opens the page. Both use Bash, tmux, curl, flock, Node.js 22+ and Git.
 The first launch installs dependencies into the user state directory.
+The page keeps its URL when the viewer restarts. After an update, run
+`skills/explain-code-view/open --restart origin/main` in the worktree and reload.
 
 From this repository, with Node.js 22+ and Git:
 
