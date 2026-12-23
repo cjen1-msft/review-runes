@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Print each row of a diagram as the viewer lays it out, left to right.
+set -euo pipefail
+src=$(dirname "$(realpath "$0")")/../..
+version=$(sha256sum "$src/review-view/package-lock.json" | cut -c1-20)
+dot=${XDG_STATE_HOME:-$HOME/.local/state}/review-runes/$version/review-view/dot.js
+[[ -e $dot ]] || { echo "Open the viewer once first." >&2; exit 1; }
+exec node --no-warnings --input-type=module - "$dot" "$1" <<'JS'
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+const [,,worker,file] = process.argv;
+globalThis.self = {postMessage({svg,error}) {
+  if (error) throw Error(error);
+  const rows = new Map();
+  for (const [,body] of svg.matchAll(/<g id="step[^>]*>([\s\S]*?)<\/g>/g)) {
+    const lines = [...body.matchAll(/<text[^>]* x="([^"]*)" y="([^"]*)"[^>]*>([^<]*)/g)];
+    const label = lines.map(line=>line[3]).join(' ').replaceAll('&#160;',' ').replaceAll("&#45;","-").replaceAll("&#39;","'").trim();
+    if (!label) continue;
+    const y = Math.round((+lines[0][2] + +lines.at(-1)[2])/2);
+    const key = [...rows.keys()].find(row=>Math.abs(row-y) < 3) ?? y;
+    rows.set(key,[...(rows.get(key) ?? []),{x:+lines[0][1],label}]);
+  }
+  for (const [,row] of [...rows].sort((a,b)=>a[0]-b[0]))
+    console.log(row.sort((a,b)=>a.x-b.x).map(({x,label})=>`[x=${Math.round(x)}] ${label}`).join('  |  '));
+}};
+await import(pathToFileURL(worker));
+await self.onmessage({data:{dot:readFileSync(file,'utf8'),width:900,folded:[]}});
+JS
