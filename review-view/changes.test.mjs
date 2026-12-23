@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {checkpointText,editsFor,partsFor,patchBlocks,project,reconcile,reproduces,rowsFor,selectionFor} from './changes.mjs';
+import {checkpointText,editsFor,partsFor,patchBlocks,project,reconcile,reproduces,rowsFor,salvage,selectionFor} from './changes.mjs';
 
 const edit = (oldIndex,newIndex,deletions,additions)=>({oldIndex,newIndex,deletions,additions});
 const full = [edit(0,0,1,1),edit(2,2,1,2),edit(4,5,1,1)];
@@ -99,4 +99,13 @@ test('saved rows may differ in indentation only on context',()=>{
   assert.ok(matches('  c\n  old\n'));
   assert.ok(matches('    c\n  old\n'));
   assert.ok(!matches('  c\n    old\n'));
+});
+
+test('text that could come from either side stays unreviewed',()=>{
+  const full = [edit(0,0,1,2)];
+  // The saved brace aligns with an added brace, but the base has it too.
+  const partial = {remaining:[edit(0,0,1,1)],reviewed:[edit(0,0,1,0)]};
+  const {partial:kept,text} = salvage(full,partial,'}\n','new\n}\n','edited\n}\n');
+  assert.equal(text,'}\n');
+  assert.deepEqual(rowsFor(full,project(full,kept)),[{deletions:[false],additions:[false,false]}]);
 });

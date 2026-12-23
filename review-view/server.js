@@ -5,7 +5,7 @@ const path = require('node:path');
 const {build} = require('esbuild');
 const {review} = require('../review-staging/review');
 const {extractFunctions} = require('./functions');
-const {project,reconcile,patchBlocks,partsFor,rowsFor,editsFor,checkpointText,reproduces} = require('./changes.mjs');
+const {project,reconcile,patchBlocks,partsFor,rowsFor,editsFor,checkpointText,reproduces,salvage} = require('./changes.mjs');
 
 function diagrams(cwd) {
   const dir = path.join(cwd,'.vscode','semantic-views');
@@ -56,8 +56,14 @@ function progress(r,state,file) {
   const saved = r.text(file);
   if (entry.saved !== saved) {
     const partial = {remaining:r.changes(file,r.head),reviewed:r.changes(file,r.base)};
-    entry.partial = project(entry.full,partial) ? partial :
-      reconcile(entry.full,partial,r.text(file,r.base),r.text(file,r.head),saved) ?? partial;
+    entry.partial = partial;
+    entry.salvaged = undefined;
+    if (!project(entry.full,partial)) {
+      const texts = [r.text(file,r.base),r.text(file,r.head),saved];
+      const aligned = reconcile(entry.full,partial,...texts);
+      if (!aligned) entry.salvaged = salvage(entry.full,partial,...texts);
+      entry.partial = aligned ?? entry.salvaged?.partial ?? partial;
+    }
     entry.saved = saved;
   }
   return entry.partial;
@@ -79,13 +85,15 @@ function select(r,file,mode,ranges,shown) {
     const after = rowsFor(full,parts,mode,ranges);
     const text = checkpointText(full,after,entry.baseText,entry.headText,mode);
     if (text === undefined) throw Error('Select the whole change: a line without a final newline would join the next.');
-    const saved = partial ? entry.saved : mode === 'reviewed' ? entry.headText : entry.baseText;
+    const saved = partial ? entry.salvaged?.text ?? entry.saved : mode === 'reviewed' ? entry.headText : entry.baseText;
     if (reproduces(full,before,entry.baseText,entry.headText,saved) &&
         JSON.stringify(before) !== JSON.stringify(after)) {
       r.set(file,rev,text);
-      return Object.assign(entry,{saved:text,partial:editsFor(full,after)});
+      return Object.assign(entry,{saved:text,salvaged:undefined,partial:editsFor(full,after)});
     }
   }
+  // Recovered marks do not use the saved file's coordinates.
+  if (partial && entry.salvaged) throw Error('No change in this selection.');
   let edits = partial?.[mode];
   if (!partial && mode === 'reviewed') {
     // The viewer reverses the displayed patch, not a fresh HEAD -> base diff.

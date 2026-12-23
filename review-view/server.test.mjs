@@ -3,7 +3,7 @@ import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
 import fs from 'node:fs';
 import test from 'node:test';
-import {patchBlocks} from './changes.mjs';
+import {partsFor,patchBlocks,rowsFor} from './changes.mjs';
 import {start} from './server.js';
 
 async function setup(t,base,head) {
@@ -91,6 +91,24 @@ test('reject a selection that would join rows without a final newline',async t=>
   assert.equal((await select(etag,shown,row(1))).status,400);
   assert.equal((await call('review')).etag,etag);
   assert.equal((await select(etag,shown,{...row(1),deletions:{first:1,last:1}})).status,200);
+});
+
+test('editing a reviewed line reopens only that line',async t=>{
+  const {write,call,load,select,saved} = await setup(t,'a\nb\nc\nd\n','a\nB1\nB2\nc\nD\n');
+  const first = await call('review');
+  assert.equal((await select(first.etag,await load(first.etag),{deletions:{first:2,last:2},additions:{first:2,last:3}})).status,200);
+  write('a\nB1\nedited\nc\nD\n');
+  const {etag} = await call('review');
+  const shown = await load(etag);
+  const done = ([full,partial])=>rowsFor(full,partsFor(full,partial,false));
+  assert.deepEqual(done(shown),[{deletions:[true],additions:[true,false]},{deletions:[false],additions:[false]}]);
+  assert.equal(saved(),'a\nB1\nB2\nc\nd\n');
+  // Ranges use the coordinates of the marks on screen.
+  const {edit} = partsFor(...shown,false).find(p=>p.mode === 'remaining' && p.newIndex === 2);
+  const next = await select(etag,shown,row(edit.newIndex+1));
+  assert.equal(next.status,200);
+  assert.equal(saved(),'a\nB1\nedited\nc\nd\n');
+  assert.deepEqual(await load(next.etag),[shown[0],next.progress]);
 });
 
 test('restart at the previous URL, or on a new port when it is taken',async t=>{

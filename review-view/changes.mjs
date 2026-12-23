@@ -238,6 +238,38 @@ export function reproduces(full,rows,base,head,saved) {
     text.every((line,i)=>sides.some(side=>side[i] === line));
 }
 
+// Reviewed text was edited later, so no marks describe the checkpoint exactly.
+// Keep the rows whose reviewed text survives and reopen the rest. Text that
+// could have come from either side stays unreviewed.
+export function salvage(full,partial,base,head,saved) {
+  const lines = text=>text.split(/(?<=\n)/).filter(Boolean);
+  const before = lines(base), after = lines(head), checkpoint = lines(saved);
+  const same = (a,b)=>a?.trimStart() === b?.trimStart();
+  // Which row on the other side each checkpoint row was aligned with.
+  const align = (edits,other)=>{
+    const result = [];
+    let i = 0, j = 0;
+    for (const e of [...edits,{oldIndex:checkpoint.length,newIndex:other.length,deletions:0,additions:0}]) {
+      for (; i < e.oldIndex && j < e.newIndex; i++, j++)
+        if (same(checkpoint[i],other[j])) result[i] = j;
+      i = e.oldIndex+e.deletions;
+      j = e.newIndex+e.additions;
+    }
+    return result;
+  };
+  const toHead = align(partial.remaining,after), toBase = align(partial.reviewed,before);
+  const accepted = new Set(toHead.filter((_,i)=>toBase[i] === undefined));
+  const retained = new Set(toBase);
+  const unmatched = new Set(checkpoint.filter((_,i)=>toBase[i] === undefined).map(line=>line.trimStart()));
+  const rows = full.map(({oldIndex,newIndex,deletions,additions})=>({
+    deletions:Array.from({length:deletions},(_,i)=>
+      !retained.has(oldIndex+i) && !unmatched.has(before[oldIndex+i].trimStart())),
+    additions:Array.from({length:additions},(_,i)=>accepted.has(newIndex+i))
+  }));
+  const text = checkpointText(full,rows,base,head,'remaining');
+  if (text !== undefined) return {partial:editsFor(full,rows),text};
+}
+
 // In unified order, each change has deletion rows followed by addition rows.
 // A continuous selection covers at most one interval per side of the checkpoint.
 export function selectionFor(parts,{start,end,side,endSide=side}) {
