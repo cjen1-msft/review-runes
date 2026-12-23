@@ -81,17 +81,15 @@ The agent creates a clickable diagram, starts or reuses the viewer and
 returns a link with a short explanation and a first click. If I'm already
 reading the diff, the diagram appears without disturbing my review.
 
-I can collapse a phase by clicking its heading, expand it again, or resize
-the pane to reflow a DOT diagram. These actions leave
-the diff alone. I can still choose a hand-drawn SVG in the same selector.
+I can resize the pane to reflow a DOT diagram without disturbing the diff. I can still choose a hand-drawn SVG in the same selector.
 
 For browser walkthroughs, save `.dot` files beside SVGs in
 `.vscode/semantic-views/`. Changes appear automatically. Use `label` for text,
 `file` and one-based `line` for links, and `open="source"` for context
 instead of the default diff. To highlight a deleted line, use its one-based
 merge-base line number and `side="old"` (`data-side="old"` in SVG).
-Use separate, non-nested `cluster_` subgraphs
-for collapsible phases. DOT `color`, `fillcolor` and `fontcolor` override
+Use `cluster_` subgraphs to frame phases. Graphviz layout attributes such as
+`rank=same` and `minlen` work as usual; the viewer sets fonts and box shapes. DOT `color`, `fillcolor` and `fontcolor` override
 the viewer's theme for nodes, edges and clusters. Hand-drawn SVGs can use
 inline `color`, `fill`, `stroke` and `stop-color` without enabling arbitrary CSS.
 

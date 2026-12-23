@@ -24,9 +24,8 @@ svg.dot{margin:auto;height:auto;max-width:100%}
 .dot .edge:not(.color,.fillcolor) polygon{fill:#8595aa}
 .dot .node:not(.fillcolor) path{fill:light-dark(#f4f8fe,#192839)}
 .dot .node:not(.color) path{stroke:#8098b7}
-.dot [role=button]{cursor:pointer}
-.dot [role=button] text,.dot [data-file] text:first-of-type{font-weight:bold}
-.dot [role=button]:not(.fontcolor) text,.dot [data-file]:not(.fontcolor) text:first-of-type{fill:light-dark(#20589a,#9ccaff)}
+.dot .cluster text,.dot [data-file] text:first-of-type{font-weight:bold}
+.dot .cluster:not(.fontcolor) text,.dot [data-file]:not(.fontcolor) text:first-of-type{fill:light-dark(#20589a,#9ccaff)}
 .dot .node:not(.fillcolor):is(:hover,[aria-current]) path{fill:light-dark(#dbeaff,#284b72)}
 </style>
 <header><select aria-label="Diagram"></select></header>
@@ -47,10 +46,9 @@ if (typeof acquireVsCodeApi !== 'function') window.addEventListener('keydown',ev
 });
 let views;
 let request=0, width=0;
-const folded = new Set();
 function layout() {
   width = main.clientWidth;
-  api.postMessage({layout:{index:select.selectedIndex,width,folded:[...folded],request:++request}});
+  api.postMessage({layout:{index:select.selectedIndex,width,request:++request}});
 }
 new ResizeObserver(()=>{
   if (views?.[select.selectedIndex]?.dot != null && main.clientWidth && main.clientWidth !== width) layout();
@@ -58,7 +56,6 @@ new ResizeObserver(()=>{
 function draw(step) {
   const current = views[select.selectedIndex];
   api.setState({title:current.title,step});
-  folded.clear();
   request++;
   main.replaceChildren();
   if (current.dot != null) {
@@ -103,19 +100,6 @@ function display(result) {
     svg.querySelectorAll('title').forEach(t=>t.remove());
     for (const [id,target] of Object.entries(result.links))
       Object.assign(svg.querySelector('#'+id).dataset,target);
-    for (const group of svg.querySelectorAll('g[id^="group"]')) {
-      group.setAttribute('role','button');
-      group.setAttribute('tabindex','0');
-      group.setAttribute('aria-expanded',String(!folded.has(group.id)));
-      function toggle() {
-        if (!folded.delete(group.id)) folded.add(group.id);
-        layout();
-      }
-      group.addEventListener('click',toggle);
-      group.addEventListener('keydown',e=>{
-        if (e.key==='Enter' || e.key===' ') {e.preventDefault();toggle()}
-      });
-    }
   }
   svg.querySelectorAll('[data-file]').forEach((node,i) => {
     const key = result.links ? node.id : i;

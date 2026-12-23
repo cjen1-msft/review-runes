@@ -177,12 +177,10 @@ async function check() {
     await gutter(11,'deletion').waitFor();
     await page.keyboard.press('Escape');
     await map.locator('select').selectOption({label:'Zoom.dot'});
-    await map.locator('[aria-expanded="true"] text').click();
     const extra = '.vscode/semantic-views/Extra.dot';
     write(extra,'digraph { newStep }');
     await map.locator('option').filter({hasText:'Extra.dot'}).waitFor({state:'attached'});
     assert.equal(await map.locator('select').inputValue(),'Zoom.dot');
-    await map.locator('[aria-expanded="false"]').click();
     await map.locator('[data-file="sample.txt"]').click();
     await sample.locator('[data-linked][data-line="2"]').waitFor();
     const sidebar = page.frames().find(frame=>frame.url()===server.url+'map');

@@ -109,7 +109,7 @@ window.addEventListener('message',({source,data}) => {
   if (data === 'ready') return sendMaps();
   if (data === 'find' && current().getItem(path)) return findInFile();
   if (data?.layout) {
-    const {index,width,folded,request} = data.layout;
+    const {index,width,request} = data.layout;
     const dot = maps[index]?.dot;
     if (dot == null) return;
     if (!layout) {
@@ -121,7 +121,7 @@ window.addEventListener('message',({source,data}) => {
         map.contentWindow.postMessage({error:'Could not load Graphviz.'},'*');
       };
     }
-    layout.postMessage({dot,width,folded,request});
+    layout.postMessage({dot,width,request});
     return;
   }
   if (!data || !Object.hasOwn(data,'target')) return;

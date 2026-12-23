@@ -19,8 +19,7 @@ changed line; renames and plumbing can go.
 - **Gaps show what is different.** New work sits beside empty space. Work that
   moved leaves a gap where it used to be. Pair steps because they are the same
   step, not because they look alike or would fill a hole. Sharing a row says
-  two steps match, so if unrelated ones land together, move one with a spacer
-  and add another in the other column to keep later rows aligned.
+  two steps match, so if unrelated ones land together, move one down.
 - **Colour shows what happened.** Removed, added, and moved or changed each
   get a colour; unchanged steps get none. Outline added functions too.
   Untouched code can still behave differently because of what now reaches it.
@@ -45,11 +44,10 @@ A quota check moves out of `store_file` to before the upload is read.
 
 ```dot
 digraph {
-  before [label="BEFORE\nRed: removed\nAmber: moved or changed"]
+  before [label="BEFORE"]
   subgraph cluster_b1 {
     label="save_upload"
     b_open [label="Upload open?\nIf not, return false\n(old line 10)" file="src/upload.py" line=10]
-    gap1 [label=" " color="transparent" fillcolor="transparent" fontcolor="transparent"]
     b_read [label="Read the body\n(old line 12)" file="src/upload.py" line=15]
   }
   subgraph cluster_b2 {
@@ -57,7 +55,7 @@ digraph {
     b_quota [label="Over quota?\nIf so, return false" file="src/upload.py" line=31 side="old" color="#8a5a0a" fillcolor="#8a5a0a" fontcolor="white"]
     b_write [label="Write the file\n(old line 33)" file="src/upload.py" line=34]
   }
-  now [label="NOW\nGreen: added\nAmber: moved or changed"]
+  now [label="NOW"]
   subgraph cluster_n1 {
     label="save_upload"
     n_open [label="Upload open?\nIf not, return false" file="src/upload.py" line=10]
@@ -76,10 +74,11 @@ digraph {
   n_open -> n_quota -> n_read
   n_read -> n_write [label="call"]
 
-  // Invisible spacers hold the gaps open
-  b_open -> gap1 -> b_read [style=invis]
-  gap2 [label=" " color="transparent" fillcolor="transparent" fontcolor="transparent"]
-  n_read -> gap2 -> n_write [style=invis]
+  // The same step sits on the same row; gaps open where nothing matches
+  {rank=same; before; now}
+  {rank=same; b_open; n_open}
+  {rank=same; b_read; n_read}
+  {rank=same; b_write; n_write}
 }
 ```
 
@@ -88,8 +87,9 @@ Before line, link it with `side="old"`. Otherwise link to today's line and
 put the old number in the label. Old lines are read from the viewer's base,
 so open it on the commit you call Before.
 
-**Layout.** The viewer ignores `rank=same` and `minlen`, so hold gaps open
-with invisible spacers, as above. Edges between the columns can make them swap
+**Layout.** Put each pair of matching steps in a `rank=same` group, as above,
+and leave everything else out. To move an unmatched step down, set `minlen=2`
+on the arrow into it. Edges between the columns can make them swap
 sides, and arrows back into an earlier frame scramble the order; start a
 `(resumes)` frame instead. If an exit box pushes the next frame sideways, add
 an invisible edge from it to that frame's first box. Labels wrap at about 27
